@@ -135,7 +135,8 @@ class UsdaFoodApi {
                         if (id != null && value != null) put(id, value)
                     }
                 }
-                val nutrients = nutrientsFromUsda(nutrientMap)
+                val isBranded = food.str("dataType").equals("Branded", ignoreCase = true)
+                val nutrients = nutrientsFromUsda(nutrientMap, isBranded)
                 if (nutrients.calories <= 0.0) return@mapNotNull null
                 val servingGrams = food.num("servingSize")?.takeIf { it > 0 } ?: 100.0
                 val servingUnit = food.str("servingSizeUnit") ?: "g"
@@ -167,6 +168,7 @@ class UsdaFoodApi {
      * and let the user pick the basis on the resolved panel.
      */
     private fun nutrientsFromFoodNutrients(food: JsonObject): Nutrients {
+        val isBranded = food.str("dataType").equals("Branded", ignoreCase = true)
         val arr = food["foodNutrients"]?.jsonArray ?: return Nutrients.Zero
         val byId = buildMap<Int, Double> {
             arr.forEach { item ->
@@ -178,7 +180,7 @@ class UsdaFoodApi {
                 if (id != null && value != null) put(id, value)
             }
         }
-        return nutrientsFromUsda(byId)
+        return nutrientsFromUsda(byId, isBranded)
     }
 
     /**
@@ -215,10 +217,16 @@ class UsdaFoodApi {
         if (calories > 0.0 || carbs > 0.0 || protein > 0.0 || fat > 0.0) this else null
 
     /** Map USDA nutrient ids (from foodNutrients) to our [Nutrients] struct. */
-    private fun nutrientsFromUsda(byId: Map<Int, Double>) = Nutrients(
+    private fun nutrientsFromUsda(byId: Map<Int, Double>, isBranded: Boolean) = Nutrients(
         calories = byId[1008] ?: 0.0,
         carbs = byId[1005] ?: 0.0,
         sugar = byId[2000] ?: byId[1063] ?: 0.0,
+        // 1235 is "Sugars, added". Branded items nearly always carry it;
+        // Foundation and SR Legacy whole foods nearly never do, and for those
+        // zero is the truth rather than a gap. A branded food that reports
+        // sugar but no 1235 is the risky case, so it falls back to counting
+        // all of it as free rather than none.
+        freeSugar = byId[1235] ?: if (isBranded) (byId[2000] ?: byId[1063] ?: 0.0) else 0.0,
         fiber = byId[1079] ?: 0.0,
         protein = byId[1003] ?: 0.0,
         fat = byId[1004] ?: 0.0,

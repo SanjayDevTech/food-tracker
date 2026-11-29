@@ -141,7 +141,12 @@ object GoalCalculator {
         val carbCals = max(0.0, cals - proteinCals - fatCals)
         val carbsG = carbCals / 4.0
         val fiberG = max(25.0, cals / 1000.0 * 14.0)
-        val sugarG = (cals * 0.10) / 4.0
+        // WHO puts free sugars under 10% of energy, and under 5% as the
+        // stronger recommendation. It is a limit on ADDED sugar and the sugar
+        // in juice, honey and jaggery — never on the sugar in whole fruit,
+        // vegetables or milk, which is why it is applied to `freeSugar` and
+        // total sugar carries no target at all.
+        val freeSugarG = (cals * 0.10) / 4.0
         val satFatG = (cals * 0.10) / 9.0
 
         // ICMR-leaning micro RDA defaults
@@ -152,7 +157,10 @@ object GoalCalculator {
             protein = proteinG.roundTo(0),
             fat = fatG.roundTo(0),
             fiber = fiberG.roundTo(0),
-            sugar = sugarG.roundTo(0),
+            // Total sugar is reported, not targeted; the figure is here only
+            // so the UI has something to show beside the free-sugar ring.
+            sugar = 0.0,
+            freeSugar = freeSugarG.roundTo(0),
             saturatedFat = satFatG.roundTo(0),
             omega3 = 1.6,
             // Deliberately zero, and deliberately not a target: the field is

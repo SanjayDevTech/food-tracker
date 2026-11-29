@@ -10,12 +10,15 @@ import com.example.foodtracker.data.Nutrients
  * - Add the nine nutrients to encourage — protein, fiber, vitamins A, C and E,
  *   calcium, iron, magnesium, potassium — each as a % of its daily goal,
  *   capped at 100% so one huge figure cannot carry a food.
- * - Subtract the three to limit — saturated fat, sugar, sodium — as a % of
- *   their caps.
+ * - Subtract the three to limit — saturated fat, free sugar, sodium — as a %
+ *   of their caps.
  * - Express it per 100 kcal: nutrition for the energy it costs.
  *
- * Sugar is total sugar (the app has no added-sugar figure), so fruit and milk
- * pay a small penalty the original index would not charge.
+ * The sugar subtracted is [Nutrients.freeSugar], not total sugar. This used to
+ * be total, and the note here said so — fruit and milk paid a penalty the
+ * original index never meant to charge them, which pushed a banana down the
+ * rankings for being a banana. NRF9.3 has always specified added sugar; the
+ * app simply had no such figure to give it until now.
  */
 object NutrientDensity {
 
@@ -41,7 +44,7 @@ object NutrientDensity {
         ).sumOf { (v, g) -> pct(v, g).coerceAtMost(100.0) }
         val limit = listOf(
             per100g.saturatedFat to goals.saturatedFat,
-            per100g.sugar to goals.sugar,
+            per100g.freeSugar to goals.freeSugar,
             per100g.sodium to goals.sodium,
         ).sumOf { (v, g) -> pct(v, g) }
         return (encourage - limit) * 100 / per100g.calories.coerceAtLeast(KCAL_FLOOR)

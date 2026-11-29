@@ -385,7 +385,15 @@ class AiNutritionApi {
         Omit any pair that does not apply, and all four for a composite dish
         with no published breakdown.
 
-        Units — kcal: calories. grams: carbs, sugar, fiber, protein, fat,
+        `freeSugar` is the WHO free-sugars share of `sugar`: added sugar plus
+        the sugar in honey, jaggery, syrups and fruit juice. Sugar intrinsic to
+        whole fruit, vegetables and milk is NOT free sugar, so a fruit, a plain
+        vegetable dish or plain curd is 0 however sweet it tastes. Never report
+        `freeSugar` above `sugar`. If a dish plainly contains sugar or jaggery
+        but you cannot judge how much, report the whole of `sugar` as free
+        rather than guessing low.
+
+        Units — kcal: calories. grams: carbs, sugar, freeSugar, fiber, protein, fat,
         saturatedFat, omega3. milligrams: cholesterol, sodium, calcium, iron,
         magnesium, potassium, zinc, phosphorus, copper, manganese, vitaminC,
         vitaminE, vitaminB1, vitaminB2, vitaminB3, vitaminB6, choline.
@@ -836,6 +844,7 @@ class AiNutritionApi {
             calories = num("calories"),
             carbs = num("carbs"),
             sugar = num("sugar"),
+            freeSugar = num("freeSugar"),
             fiber = num("fiber"),
             protein = num("protein"),
             fat = num("fat"),

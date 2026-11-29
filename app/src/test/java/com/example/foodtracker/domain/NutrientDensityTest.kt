@@ -19,7 +19,14 @@ class NutrientDensityTest {
         calcium = 19.0, iron = 3.3, magnesium = 36.0, potassium = 369.0, vitaminC = 1.5,
     )
     private val rice = Nutrients(calories = 130.0, carbs = 28.0, fiber = 0.4, protein = 2.7, fat = 0.3, iron = 0.2, magnesium = 12.0, potassium = 35.0)
-    private val sugar = Nutrients(calories = 387.0, carbs = 100.0, sugar = 100.0)
+    private val sugar = Nutrients(calories = 387.0, carbs = 100.0, sugar = 100.0, freeSugar = 100.0)
+
+    /**
+     * Same energy and the same sugar as [sugar], none of it free. Stands in
+     * for the whole fruit the index was never meant to penalise, and holds
+     * the distinction the score now turns on.
+     */
+    private val intrinsicSugar = Nutrients(calories = 387.0, carbs = 100.0, sugar = 100.0)
 
     @Test fun leafyGreensBeatPulsesBeatRice() {
         val s = NutrientDensity.score(spinach, goals)
@@ -31,6 +38,14 @@ class NutrientDensityTest {
 
     @Test fun plainSugarScoresBelowZero() {
         assertTrue(NutrientDensity.score(sugar, goals) < 0)
+    }
+
+    /** Only free sugar is subtracted, so the same grams of intrinsic sugar are not. */
+    @Test fun intrinsicSugarIsNotPenalised() {
+        val free = NutrientDensity.score(sugar, goals)
+        val intrinsic = NutrientDensity.score(intrinsicSugar, goals)
+        assertTrue("intrinsic $intrinsic > free $free", intrinsic > free)
+        assertTrue("intrinsic $intrinsic should be unpenalised", intrinsic == 0.0)
     }
 
     @Test fun nearZeroCalorieFoodsStayFinite() {

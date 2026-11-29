@@ -7,6 +7,26 @@ data class Nutrients(
     val calories: Double = 0.0,
     val carbs: Double = 0.0,
     val sugar: Double = 0.0,
+    /**
+     * The WHO "free sugars" portion of [sugar]: added sugar, plus the sugar in
+     * honey, syrups, jaggery and fruit juice. Sugars intrinsic to whole fruit,
+     * vegetables and milk are excluded, which is the entire point — the 10%
+     * guideline this is measured against was written to exclude them.
+     *
+     * The app used to hold one sugar number and check it against that 10%,
+     * which meant an apple counted against a limit designed around not
+     * counting apples. Three pieces of fruit could exhaust the day's budget
+     * while the thing the budget exists to restrain went untouched.
+     *
+     * Always `<= sugar`; [NutrientParityTest] holds that. Defaults to zero
+     * rather than to [sugar] because the overwhelming majority of foods —
+     * every fruit, vegetable, pulse, grain and plain dairy item — genuinely
+     * have none, so zero is the answer for most of the catalogue rather than
+     * an optimistic guess. Foods that DO carry free sugar are listed
+     * explicitly, and the import paths that cannot know fall back to counting
+     * all of it as free (see [UsdaFoodApi]).
+     */
+    val freeSugar: Double = 0.0,
     val fiber: Double = 0.0,
     val protein: Double = 0.0,
     val fat: Double = 0.0,
@@ -72,6 +92,7 @@ data class Nutrients(
         calories + other.calories,
         carbs + other.carbs,
         sugar + other.sugar,
+        freeSugar + other.freeSugar,
         fiber + other.fiber,
         protein + other.protein,
         fat + other.fat,
@@ -110,6 +131,7 @@ data class Nutrients(
         calories * factor,
         carbs * factor,
         sugar * factor,
+        freeSugar * factor,
         fiber * factor,
         protein * factor,
         fat * factor,
@@ -280,7 +302,10 @@ fun NutrientField.statusFor(consumed: Double, goal: Double): NutrientStatus {
 val AllNutrientFields: List<NutrientField> = listOf(
     NutrientField("calories", "Calories", NutrientUnit.Kcal, NutrientCategory.Macros, { it.calories }, { it.calories }),
     NutrientField("carbs", "Carbs", NutrientUnit.Gram, NutrientCategory.Macros, { it.carbs }, { it.carbs }),
-    NutrientField("sugar", "Sugar", NutrientUnit.Gram, NutrientCategory.Macros, { it.sugar }, { it.sugar }, NutrientTarget.Limit),
+    // Total sugar is context, not a target: there is no guideline that limits
+    // the sugar in an orange. The limit lives on `freeSugar` below.
+    NutrientField("sugar", "Sugar", NutrientUnit.Gram, NutrientCategory.Macros, { it.sugar }, { it.sugar }, NutrientTarget.Untargeted),
+    NutrientField("freeSugar", "Free sugar", NutrientUnit.Gram, NutrientCategory.Macros, { it.freeSugar }, { it.freeSugar }, NutrientTarget.Limit),
     NutrientField("fiber", "Fiber", NutrientUnit.Gram, NutrientCategory.Macros, { it.fiber }, { it.fiber }),
     NutrientField("protein", "Protein", NutrientUnit.Gram, NutrientCategory.Macros, { it.protein }, { it.protein }),
     NutrientField("fat", "Fat", NutrientUnit.Gram, NutrientCategory.Macros, { it.fat }, { it.fat }),

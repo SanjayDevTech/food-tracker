@@ -45,7 +45,7 @@ object FoodCatalogue {
 
     @Serializable
     private data class Per100g(
-        val calories: Double = 0.0, val carbs: Double = 0.0, val sugar: Double = 0.0, val fiber: Double = 0.0,
+        val calories: Double = 0.0, val carbs: Double = 0.0, val sugar: Double = 0.0, val freeSugar: Double = 0.0, val fiber: Double = 0.0,
         /**
          * The soluble share of [fiber], held as a ratio for the same reason
          * [IndianFoodSeed] holds it that way: the two parts then add up to the
@@ -116,7 +116,7 @@ object FoodCatalogue {
         }
 
         private fun base() = Nutrients(
-            calories = calories, carbs = carbs, sugar = sugar, fiber = fiber, protein = protein, fat = fat,
+            calories = calories, carbs = carbs, sugar = sugar, freeSugar = freeSugar, fiber = fiber, protein = protein, fat = fat,
             saturatedFat = saturatedFat, omega3 = omega3,
             cholesterol = cholesterol, sodium = sodium, potassium = potassium,
             calcium = calcium, iron = iron, magnesium = magnesium, zinc = zinc, phosphorus = phosphorus,

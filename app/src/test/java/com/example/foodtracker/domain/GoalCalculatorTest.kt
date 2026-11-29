@@ -1,12 +1,17 @@
 package com.example.foodtracker.domain
 
+import com.example.foodtracker.data.AllNutrientFields
 import com.example.foodtracker.data.DailyMovement
 import com.example.foodtracker.data.Goal
+import com.example.foodtracker.data.NutrientStatus
+import com.example.foodtracker.data.NutrientTarget
 import com.example.foodtracker.data.SessionLength
 import com.example.foodtracker.data.Sex
 import com.example.foodtracker.data.TrainingLoad
 import com.example.foodtracker.data.UserProfile
 import com.example.foodtracker.data.legacyActivityLevel
+import com.example.foodtracker.data.statusFor
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -197,5 +202,27 @@ class GoalCalculatorTest {
             goal = Goal.Lose,
         )
         assertTrue(GoalCalculator.targetCalories(tiny) >= 1200.0)
+    }
+
+    /**
+     * WHO's 10% ceiling is a ceiling on *free* sugars, so it belongs on
+     * `freeSugar` and nowhere else. Total sugar must carry no target at all:
+     * a zero goal would be read as "you have met none of it", which is the
+     * opposite of "there is nothing here to meet".
+     */
+    @Test
+    fun `the sugar limit sits on free sugar and total sugar has none`() {
+        val goals = GoalCalculator.goalsFor(profile())
+        val cals = GoalCalculator.targetCalories(profile())
+        assertEquals((cals * 0.10 / 4.0).roundToInt().toDouble(), goals.freeSugar, 0.5)
+        assertEquals(0.0, goals.sugar, 0.0)
+
+        val sugarField = AllNutrientFields.first { it.key == "sugar" }
+        val freeField = AllNutrientFields.first { it.key == "freeSugar" }
+        assertEquals(NutrientTarget.Untargeted, sugarField.target)
+        assertEquals(NutrientTarget.Limit, freeField.target)
+        // Untargeted means untracked, not failed — the distinction the whole
+        // enum exists for.
+        assertEquals(NutrientStatus.Untracked, sugarField.statusFor(40.0, goals.sugar))
     }
 }

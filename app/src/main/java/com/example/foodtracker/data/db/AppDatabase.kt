@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WeightLogEntity::class,
         PlanItemEntity::class,
     ],
-    version = 14,
+    version = 15,
     // Exported to app/schemas so future migrations have a reference to diff.
     exportSchema = true,
 )
@@ -244,6 +244,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v14 -> v15: adds `freeSugar` to `foods`. Existing rows get 0, which
+         * is right for the fruit, vegetables, pulses and plain dairy that make
+         * up most of the table and wrong only for the sweets — those are
+         * reseeded with explicit values by the bump to
+         * [IndianFoodSeed.SEED_VERSION]. A custom food the user typed in keeps
+         * whatever they entered as total sugar, with none of it counted as
+         * free until they say so.
+         */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE foods ADD COLUMN freeSugar REAL NOT NULL DEFAULT 0")
+            }
+        }
+
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -261,6 +276,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_11_12,
                     MIGRATION_12_13,
                     MIGRATION_13_14,
+                    MIGRATION_14_15,
                 )
                 // Scoped to the pre-release versions that never had migrations
                 // written. Deliberately NOT the blanket

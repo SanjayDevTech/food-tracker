@@ -578,6 +578,10 @@ private fun macroFields(s: AddFoodFormState, vm: AddFoodViewModel) = listOf(
     NumberFieldSpec("Calories", "kcal", s.calories) { v -> vm.update { it.copy(calories = v) } },
     NumberFieldSpec("Carbs", "g", s.carbs) { v -> vm.update { it.copy(carbs = v) } },
     NumberFieldSpec("Sugar", "g", s.sugar) { v -> vm.update { it.copy(sugar = v) } },
+    // The share of the sugar above that was added, or came from juice,
+    // honey or jaggery. Zero for whole fruit, vegetables and plain milk,
+    // which is why it sits beside the total rather than replacing it.
+    NumberFieldSpec("Free sugar", "g", s.freeSugar) { v -> vm.update { it.copy(freeSugar = v) } },
     NumberFieldSpec("Fiber", "g", s.fiber) { v -> vm.update { it.copy(fiber = v) } },
     NumberFieldSpec("Protein", "g", s.protein) { v -> vm.update { it.copy(protein = v) } },
     NumberFieldSpec("Fat", "g", s.fat) { v -> vm.update { it.copy(fat = v) } },

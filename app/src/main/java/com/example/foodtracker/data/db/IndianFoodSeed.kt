@@ -53,6 +53,28 @@ import kotlin.math.roundToInt
  * **Vitamin B12 and cholesterol.** Carried only by the animal and dairy
  * entries. Zero is the correct value for every plant food, not a missing one.
  *
+ * ## Free sugar
+ *
+ * [Nutrients.freeSugar] is filled only where a sweetener actually went in, and
+ * is left at its zero default everywhere else — which is most of this list.
+ * That is the WHO definition and not laziness: the sugar in a banana, a carrot
+ * or a glass of milk is not free sugar, and the 10% guideline the app checks
+ * against was written to exclude it.
+ *
+ * Where a dish is part sweetener and part something that brought its own
+ * sugar, only the sweetener is counted. The milk drinks take their milk share
+ * from the entry's own calcium against whole milk's 125 mg/100 ml, times
+ * milk's 4.8 g of lactose; naan is docked the ~1 g of maltose and sucrose
+ * wheat flour carries; the butter gravies are docked their tomato, onion,
+ * cream and cashew.
+ *
+ * Two deliberate omissions. Dried fruit — dates, raisins, figs in
+ * `food_catalogue.json` — stays at zero, because WHO frees only juice and
+ * concentrate, not whole dried fruit, however concentrated it is. And savoury
+ * dishes under about 4 g of sugar per 100 g are left alone: at that level the
+ * jaggery in a Gujarati shaak cannot be told apart from the onions it was
+ * cooked with, and inventing a split would read as precision that is not there.
+ *
  * ## Zinc
  *
  * Zinc for composite dishes is derived from the entry's own protein at the
@@ -72,7 +94,7 @@ object IndianFoodSeed {
      * Covers `assets/food_catalogue.json` too: bump it when that file changes,
      * so existing installs pick up added or corrected catalogue foods.
      */
-    const val SEED_VERSION = 26
+    const val SEED_VERSION = 27
 
     private fun food(
         name: String,
@@ -473,7 +495,7 @@ object IndianFoodSeed {
                 folate = 42.0).detail(solubleFiberFraction = 0.32),
             oilGrams = 6.0, oil = CookingOil.Palmolein),
         food("Filter Coffee", "608fad0a-d94b-4978-80a6-df3ea801c568", FoodCategory.Beverage, 150.0, "1 tumbler (150 ml)",
-            Nutrients(calories = 45.0, carbs = 6.0, sugar = 6.0, protein = 1.8, fat = 1.6, saturatedFat = 1.00, cholesterol = 6.0,
+            Nutrients(calories = 45.0, carbs = 6.0, sugar = 6.0, freeSugar = 3.6, protein = 1.8, fat = 1.6, saturatedFat = 1.00, cholesterol = 6.0,
                 sodium = 25.0, calcium = 60.0, magnesium = 7.0, potassium = 90.0, zinc = 0.30, phosphorus = 55.0,
                 selenium = 1.5, copper = 0.02, manganese = 0.04, vitaminA = 22.0, vitaminE = 0.02,
                 vitaminK = 0.1, vitaminB1 = 0.03, vitaminB2 = 0.18, vitaminB3 = 0.30, vitaminB6 = 0.04,
@@ -695,7 +717,7 @@ object IndianFoodSeed {
         // (Karnataka / Kerala / Andhra-Telangana), tiffin sweets, and the
         // everyday vegetable curries that round out a home-cooked meal.
         food("Sweet Pongal (Sakkarai Pongal)", "0da99646-c180-47c4-8d9d-e50c9a80e4b7", FoodCategory.SouthIndian, 200.0, "1 bowl (200 g)",
-            Nutrients(calories = 260.0, carbs = 45.0, sugar = 20.0, fiber = 1.6, protein = 2.8, fat = 7.5,
+            Nutrients(calories = 260.0, carbs = 45.0, sugar = 20.0, freeSugar = 20.0, fiber = 1.6, protein = 2.8, fat = 7.5,
                 saturatedFat = 4.2, omega3 = 0.09, sodium = 60.0, calcium = 35.0, iron = 1.4,
                 magnesium = 28.0, potassium = 130.0, zinc = 0.70, phosphorus = 70.0, selenium = 3.5,
                 copper = 0.15, manganese = 0.40, vitaminA = 60.0, vitaminE = 0.38, vitaminK = 1.2,
@@ -711,7 +733,7 @@ object IndianFoodSeed {
                 folate = 18.0).detail(solubleFiberFraction = 0.18),
             oilGrams = 5.0, oil = CookingOil.Gingelly),
         food("Rava Kesari", "2f91386e-3437-4989-b0b9-a09d7bc781ad", FoodCategory.SouthIndian, 100.0, "1 piece (100 g)",
-            Nutrients(calories = 330.0, carbs = 55.0, sugar = 30.0, fiber = 0.8, protein = 4.0, fat = 11.0,
+            Nutrients(calories = 330.0, carbs = 55.0, sugar = 30.0, freeSugar = 30.0, fiber = 0.8, protein = 4.0, fat = 11.0,
                 saturatedFat = 6.4, omega3 = 0.14, sodium = 40.0, calcium = 14.0, iron = 1.0,
                 magnesium = 18.0, potassium = 70.0, zinc = 0.45, phosphorus = 35.0, selenium = 6.0,
                 copper = 0.08, manganese = 0.25, vitaminA = 70.0, vitaminE = 0.48, vitaminK = 1.4,
@@ -768,14 +790,14 @@ object IndianFoodSeed {
                 vitaminB1 = 0.25, vitaminB2 = 0.10, vitaminB3 = 1.50, vitaminB6 = 0.15, folate = 110.0).detail(solubleFiberFraction = 0.16),
             oilGrams = 13.0, oil = CookingOil.Palmolein),
         food("Semiya Payasam (Vermicelli Kheer)", "fafe69e3-f975-4639-afcb-53ebdfd3b861", FoodCategory.SouthIndian, 150.0, "1 bowl (150 g)",
-            Nutrients(calories = 165.0, carbs = 25.0, sugar = 15.0, protein = 4.0, fat = 5.0, saturatedFat = 3.1,
+            Nutrients(calories = 165.0, carbs = 25.0, sugar = 15.0, freeSugar = 11.5, protein = 4.0, fat = 5.0, saturatedFat = 3.1,
                 omega3 = 0.04, cholesterol = 12.0, sodium = 40.0, calcium = 90.0, iron = 0.4,
                 magnesium = 11.0, potassium = 110.0, zinc = 0.50, phosphorus = 75.0, selenium = 5.0, copper = 0.08,
                 manganese = 0.20, vitaminA = 60.0, vitaminE = 0.28, vitaminK = 0.8, vitaminB1 = 0.08,
                 vitaminB2 = 0.15, vitaminB3 = 0.70, vitaminB6 = 0.05, vitaminB12 = 0.30, folate = 8.0),
             oilGrams = 3.0, oil = CookingOil.Ghee),
         food("Paal Payasam (Rice Kheer)", "dc8d4dc8-2457-4a94-8ac6-2172e1550630", FoodCategory.SouthIndian, 150.0, "1 bowl (150 g)",
-            Nutrients(calories = 135.0, carbs = 21.0, sugar = 14.0, protein = 4.0, fat = 4.0, saturatedFat = 2.5,
+            Nutrients(calories = 135.0, carbs = 21.0, sugar = 14.0, freeSugar = 9.8, protein = 4.0, fat = 4.0, saturatedFat = 2.5,
                 omega3 = 0.03, cholesterol = 10.0, sodium = 45.0, calcium = 110.0, iron = 0.3,
                 magnesium = 12.0, potassium = 130.0, zinc = 0.45, phosphorus = 85.0, selenium = 3.0, copper = 0.06,
                 manganese = 0.20, vitaminA = 40.0, vitaminE = 0.16, vitaminK = 0.6, vitaminB1 = 0.06,
@@ -903,7 +925,7 @@ object IndianFoodSeed {
                 folate = 30.0).detail(amino = AA_WHEAT, solubleFiberFraction = 0.14),
             oilGrams = 1.5, oil = CookingOil.Palmolein),
         food("Naan", "f0d46c5d-9ea6-4fc6-8757-27bde8aa5e52", FoodCategory.NorthIndian, 90.0, "1 naan (90 g)",
-            Nutrients(calories = 305.0, carbs = 50.0, sugar = 2.0, fiber = 2.5, protein = 9.0, fat = 7.5,
+            Nutrients(calories = 305.0, carbs = 50.0, sugar = 2.0, freeSugar = 1.0, fiber = 2.5, protein = 9.0, fat = 7.5,
                 saturatedFat = 2.5, omega3 = 0.01, cholesterol = 4.0, sodium = 460.0, calcium = 60.0,
                 iron = 3.0, magnesium = 25.0, potassium = 120.0, zinc = 0.80, phosphorus = 110.0,
                 selenium = 20.0, copper = 0.15, manganese = 0.60, vitaminE = 0.78, vitaminK = 1.0,
@@ -956,7 +978,7 @@ object IndianFoodSeed {
                 folate = 70.0).detail(solubleFiberFraction = 0.12),
             oilGrams = 3.0, oil = CookingOil.Palmolein),
         food("Paneer Butter Masala", "ea5d1deb-2c0b-4296-914b-8c233e72f7e1", FoodCategory.NorthIndian, 200.0, "1 bowl (200 g)",
-            Nutrients(calories = 250.0, carbs = 9.0, sugar = 4.0, fiber = 1.8, protein = 11.0, fat = 19.0,
+            Nutrients(calories = 250.0, carbs = 9.0, sugar = 4.0, freeSugar = 1.0, fiber = 1.8, protein = 11.0, fat = 19.0,
                 saturatedFat = 11.9, omega3 = 0.17, cholesterol = 48.0, sodium = 420.0, calcium = 220.0,
                 iron = 1.2, magnesium = 28.0, potassium = 220.0, zinc = 1.10, phosphorus = 130.0,
                 selenium = 6.0, copper = 0.12, manganese = 0.20, vitaminA = 110.0, vitaminC = 4.0,
@@ -972,7 +994,7 @@ object IndianFoodSeed {
                 vitaminB3 = 0.70, vitaminB6 = 0.15, vitaminB12 = 0.50, folate = 110.0).detail(solubleFiberFraction = 0.35),
             oilGrams = 5.0, oil = CookingOil.Palmolein),
         food("Butter Chicken", "21522328-2066-49ab-9182-6492a024038f", FoodCategory.NorthIndian, 200.0, "1 bowl (200 g)",
-            Nutrients(calories = 220.0, carbs = 6.0, sugar = 3.0, fiber = 1.0, protein = 14.0, fat = 16.0,
+            Nutrients(calories = 220.0, carbs = 6.0, sugar = 3.0, freeSugar = 1.0, fiber = 1.0, protein = 14.0, fat = 16.0,
                 saturatedFat = 10.0, omega3 = 0.15, cholesterol = 72.0, sodium = 410.0, calcium = 70.0,
                 iron = 1.2, magnesium = 20.0, potassium = 280.0, zinc = 1.30, phosphorus = 140.0,
                 selenium = 14.0, copper = 0.08, manganese = 0.12, vitaminA = 90.0, vitaminC = 3.0,
@@ -1038,7 +1060,7 @@ object IndianFoodSeed {
                 folate = 80.0).detail(solubleFiberFraction = 0.18),
             oilGrams = 18.0, oil = CookingOil.Palmolein),
         food("Bhel Puri", "b5658e44-a43b-4398-9117-3b0da2318a52", FoodCategory.Snack, 100.0, "1 plate (100 g)",
-            Nutrients(calories = 195.0, carbs = 35.0, sugar = 4.0, fiber = 3.0, protein = 4.5, fat = 5.0,
+            Nutrients(calories = 195.0, carbs = 35.0, sugar = 4.0, freeSugar = 4.0, fiber = 3.0, protein = 4.5, fat = 5.0,
                 saturatedFat = 1.8, omega3 = 0.01, sodium = 540.0, calcium = 22.0, iron = 1.6,
                 magnesium = 30.0, potassium = 280.0, zinc = 0.70, phosphorus = 90.0, selenium = 6.0,
                 copper = 0.18, manganese = 0.50, vitaminA = 30.0, vitaminC = 8.0, vitaminE = 0.83,
@@ -1108,13 +1130,13 @@ object IndianFoodSeed {
 
         // ---------- BEVERAGES ----------
         food("Masala Chai", "ed28a194-84ba-4f3e-b9ca-a79613a4a1af", FoodCategory.Beverage, 150.0, "1 cup (150 ml)",
-            Nutrients(calories = 60.0, carbs = 8.0, sugar = 7.5, protein = 2.0, fat = 2.4, saturatedFat = 1.50, cholesterol = 6.0,
+            Nutrients(calories = 60.0, carbs = 8.0, sugar = 7.5, freeSugar = 4.7, protein = 2.0, fat = 2.4, saturatedFat = 1.50, cholesterol = 6.0,
                 sodium = 30.0, calcium = 70.0, magnesium = 7.0, potassium = 110.0, zinc = 0.20, phosphorus = 50.0,
                 selenium = 1.0, copper = 0.01, manganese = 0.05, vitaminA = 20.0, vitaminE = 0.05,
                 vitaminK = 0.2, vitaminB1 = 0.02, vitaminB2 = 0.09, vitaminB3 = 0.10, vitaminB6 = 0.02,
                 vitaminB12 = 0.20, folate = 4.0)),
         food("Lassi (sweet)", "47b225a8-02b9-43ed-94be-6db1df7068a5", FoodCategory.Beverage, 250.0, "1 glass (250 ml)",
-            Nutrients(calories = 110.0, carbs = 14.0, sugar = 13.0, protein = 3.0, fat = 4.5, saturatedFat = 2.5,
+            Nutrients(calories = 110.0, carbs = 14.0, sugar = 13.0, freeSugar = 8.3, protein = 3.0, fat = 4.5, saturatedFat = 2.5,
                 cholesterol = 14.0, sodium = 50.0, calcium = 120.0, magnesium = 12.0, potassium = 170.0, zinc = 0.40,
                 phosphorus = 90.0, selenium = 2.5, copper = 0.01, manganese = 0.01, vitaminA = 30.0,
                 vitaminC = 0.5, vitaminE = 0.05, vitaminK = 0.2, vitaminB1 = 0.03, vitaminB2 = 0.15,
@@ -1131,7 +1153,7 @@ object IndianFoodSeed {
                 selenium = 1.0, copper = 0.04, manganese = 0.14, vitaminC = 2.4, vitaminE = 0.02,
                 vitaminB1 = 0.03, vitaminB2 = 0.06, vitaminB3 = 0.08, vitaminB6 = 0.03, folate = 3.0)),
         food("Nimbu Pani", "26953c0f-bd11-4359-a50c-fd909f143cd5", FoodCategory.Beverage, 250.0, "1 glass (250 ml)",
-            Nutrients(calories = 30.0, carbs = 8.0, sugar = 7.0, sodium = 80.0, zinc = 0.02, phosphorus = 3.0,
+            Nutrients(calories = 30.0, carbs = 8.0, sugar = 7.0, freeSugar = 7.0, sodium = 80.0, zinc = 0.02, phosphorus = 3.0,
                 selenium = 0.1, copper = 0.01, manganese = 0.01, vitaminC = 12.0, vitaminB1 = 0.01,
                 vitaminB2 = 0.00, vitaminB3 = 0.05, vitaminB6 = 0.02, folate = 2.0)),
         food("Black Tea (no milk, no sugar)", "6d2b34bd-38ce-45c1-812c-d1bf894d64fd", FoodCategory.Beverage, 240.0, "1 cup (240 ml)",
@@ -1139,7 +1161,7 @@ object IndianFoodSeed {
                 phosphorus = 1.0, selenium = 0.1, copper = 0.01, manganese = 0.22, vitaminB1 = 0.00,
                 vitaminB2 = 0.01, vitaminB3 = 0.00, vitaminB6 = 0.00)),
         food("Tea (milk, sugar)", "b7fa86ce-1ce1-4ef6-93ed-6905c57b854d", FoodCategory.Beverage, 150.0, "1 cup (150 ml)",
-            Nutrients(calories = 55.0, carbs = 7.5, sugar = 7.0, protein = 1.6, fat = 2.0, saturatedFat = 1.25, cholesterol = 5.0,
+            Nutrients(calories = 55.0, carbs = 7.5, sugar = 7.0, freeSugar = 4.5, protein = 1.6, fat = 2.0, saturatedFat = 1.25, cholesterol = 5.0,
                 sodium = 25.0, calcium = 62.0, magnesium = 6.0, potassium = 90.0, zinc = 0.15, phosphorus = 35.0,
                 selenium = 1.0, copper = 0.01, manganese = 0.08, vitaminA = 16.0, vitaminE = 0.04,
                 vitaminK = 0.1, vitaminB1 = 0.02, vitaminB2 = 0.07, vitaminB3 = 0.10, vitaminB6 = 0.02,
@@ -1158,7 +1180,7 @@ object IndianFoodSeed {
                 manganese = 0.01, vitaminC = 14.0, vitaminB1 = 0.02, vitaminB2 = 0.01, vitaminB3 = 0.10,
                 vitaminB6 = 0.05, folate = 10.0)),
         food("Sugarcane Juice", "20cd9198-7331-4a6c-9b85-94b53549abb2", FoodCategory.Beverage, 250.0, "1 glass (250 ml)",
-            Nutrients(calories = 40.0, carbs = 10.0, sugar = 9.0, protein = 0.2, fat = 0.1, sodium = 12.0,
+            Nutrients(calories = 40.0, carbs = 10.0, sugar = 9.0, freeSugar = 9.0, protein = 0.2, fat = 0.1, sodium = 12.0,
                 calcium = 18.0, iron = 0.4, magnesium = 13.0, potassium = 75.0, zinc = 0.10, phosphorus = 15.0,
                 selenium = 0.6, copper = 0.03, manganese = 0.10, vitaminA = 2.0, vitaminC = 3.0,
                 vitaminB1 = 0.03, vitaminB2 = 0.04, vitaminB3 = 0.20, vitaminB6 = 0.03, folate = 2.0)),
@@ -1598,7 +1620,7 @@ object IndianFoodSeed {
         // Plain sugar — default serving is 1 tsp (~4 g), but log can be scaled
         // up for 1 tbsp (~12 g) or measured weights.
         food("Sugar", "95cea744-8b28-4097-b437-9600789e9373", FoodCategory.Other, 4.0, "1 tsp (4 g)",
-            Nutrients(calories = 387.0, carbs = 100.0, sugar = 100.0, protein = 0.0, fat = 0.0, sodium = 1.0,
+            Nutrients(calories = 387.0, carbs = 100.0, sugar = 100.0, freeSugar = 100.0, protein = 0.0, fat = 0.0, sodium = 1.0,
                 calcium = 1.0, potassium = 2.0, phosphorus = 0.0, selenium = 0.0, copper = 0.00,
                 manganese = 0.00, vitaminB1 = 0.00, vitaminB2 = 0.00, vitaminB3 = 0.00, vitaminB6 = 0.00)),
         // Honey is ~82 g of sugar per 100 g and 17 kcal/100 g LIGHTER than plain
@@ -1606,7 +1628,7 @@ object IndianFoodSeed {
         // nutritionally beside the point at a teaspoon a time: this is sugar
         // with trace elements, and the app counts it as such.
         food("Honey", "a6e7a4e1-e3da-44af-8162-ff43f45d7a14", FoodCategory.Other, 21.0, "1 tbsp (21 g)",
-            Nutrients(calories = 304.0, carbs = 82.4, sugar = 82.1, fiber = 0.2, protein = 0.3, fat = 0.0,
+            Nutrients(calories = 304.0, carbs = 82.4, sugar = 82.1, freeSugar = 82.1, fiber = 0.2, protein = 0.3, fat = 0.0,
                 sodium = 4.0, calcium = 6.0, iron = 0.42, magnesium = 2.0, potassium = 52.0,
                 zinc = 0.22, phosphorus = 4.0, selenium = 0.8, copper = 0.04, manganese = 0.08,
                 vitaminC = 0.5, vitaminB2 = 0.04, vitaminB3 = 0.12, vitaminB6 = 0.02, folate = 2.0)),

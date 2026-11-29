@@ -65,6 +65,12 @@ class NutrientParityTest {
     // size, and tightening the fit makes the bias WORSE, not better. A nutrient the
     // app must never overstate therefore gets no derived values at all.
     //
+    // freeSugar is sparse in both halves for the same kind of reason, and is
+    // listed in FIELDS rather than excused: 9% of the seed, 26% of the
+    // catalogue, because most food genuinely has none. It is here so that if
+    // one half is ever filled in wholesale and the other left alone, the
+    // guard notices.
+    //
     // Not listed above, and deliberately so: vitaminD (8% of the seed, none of
     // the catalogue), essentialAminoAcids and leucine (16% / none). Each is
     // sparse in BOTH halves rather than carried by one and missing from the
@@ -76,7 +82,8 @@ class NutrientParityTest {
 
     /** Every tracked nutrient, by its catalogue key and its [Nutrients] field. */
     private val FIELDS: List<Pair<String, (Nutrients) -> Double>> = listOf(
-        "carbs" to { it.carbs }, "sugar" to { it.sugar }, "fiber" to { it.fiber },
+        "carbs" to { it.carbs }, "sugar" to { it.sugar },
+        "freeSugar" to { it.freeSugar }, "fiber" to { it.fiber },
         "protein" to { it.protein }, "fat" to { it.fat },
         "saturatedFat" to { it.saturatedFat }, "omega3" to { it.omega3 },
         "cholesterol" to { it.cholesterol }, "sodium" to { it.sodium },
@@ -131,6 +138,33 @@ class NutrientParityTest {
             if (!lopsided && excused) {
                 complaints += "$key is listed in ONE_SIDED but is no longer one-sided " +
                     "(${pct(inSeed)} / ${pct(inCatalogue)}). Delete the entry so the guard holds it."
+            }
+        }
+        assertTrue(complaints.joinToString("\n"), complaints.isEmpty())
+    }
+
+    /**
+     * Free sugar is a *part* of total sugar, never a separate quantity added
+     * to it. A food claiming more free sugar than sugar is arithmetically
+     * impossible, and it would be invisible in the app: both numbers look
+     * plausible on their own, and only the pair gives it away.
+     *
+     * Worth a test of its own because the three import paths each compute it
+     * differently — the catalogue and the seed by hand, USDA from nutrient
+     * 1235 with a branded fallback, OpenFoodFacts from `added-sugars` with a
+     * fallback to `sugars` — and a hand slip is the likeliest way it breaks.
+     */
+    @Test fun freeSugarIsNeverMoreThanTotalSugar() {
+        val complaints = mutableListOf<String>()
+        IndianFoodSeed.ALL.forEach {
+            val n = it.nutrientsPer100g()
+            if (n.freeSugar > n.sugar + 1e-9) {
+                complaints += "seed: ${it.name} has ${n.freeSugar} g free of ${n.sugar} g sugar"
+            }
+        }
+        catalogue.forEachIndexed { i, p ->
+            if (p.value("freeSugar") > p.value("sugar") + 1e-9) {
+                complaints += "catalogue[$i]: ${p.value("freeSugar")} g free of ${p.value("sugar")} g sugar"
             }
         }
         assertTrue(complaints.joinToString("\n"), complaints.isEmpty())

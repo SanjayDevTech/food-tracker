@@ -55,7 +55,7 @@ internal data class PrepFlash(val before: Nutrients, val token: Int)
 private val HeroKeys = setOf("calories", "carbs", "protein", "fat", "fiber")
 
 /** The limits, always first: what to keep an eye on. */
-private val LimitKeys = listOf("sugar", "saturatedFat", "sodium")
+private val LimitKeys = listOf("freeSugar", "saturatedFat", "sodium")
 
 /** Micronutrient tiles after the limits: the ones this food gives you most of. */
 private const val MICRO_TILES = 5
@@ -198,7 +198,7 @@ private fun percent(share: Double): String {
 /** A nutrient's colour, from the same family as its hero cell. */
 @Composable
 private fun hueOf(field: NutrientField): Color = when (field.key) {
-    "sugar", "carbs" -> Rich.Carbs.ink
+    "sugar", "freeSugar", "carbs" -> Rich.Carbs.ink
     "saturatedFat", "fat", "omega3", "cholesterol" -> Rich.Fat.ink
     "protein" -> Rich.Protein.ink
     "fiber" -> Rich.Fiber.ink

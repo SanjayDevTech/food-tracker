@@ -223,6 +223,12 @@ class OpenFoodFactsApi {
             ?: (nutriments.num("energy$suffix")?.let { it / 4.184 } ?: 0.0),
         carbs = nutriments.num("carbohydrates$suffix") ?: 0.0,
         sugar = nutriments.num("sugars$suffix") ?: 0.0,
+        // Everything here is packaged, so an undeclared added-sugar figure is
+        // a gap rather than a zero. Fall back to counting all of it as free:
+        // over-reporting added sugar in a biscuit is the safe direction, and
+        // the user can correct it.
+        freeSugar = nutriments.num("added-sugars$suffix")
+            ?: nutriments.num("sugars$suffix") ?: 0.0,
         fiber = nutriments.num("fiber$suffix") ?: 0.0,
         // Rarely declared on a label, so usually absent — which leaves
         // these at 0 (unknown) and the breakdown hidden.

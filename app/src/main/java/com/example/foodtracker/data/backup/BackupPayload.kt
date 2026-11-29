@@ -164,6 +164,9 @@ data class FoodSnapshot(
     val calories: Double = 0.0,
     val carbs: Double = 0.0,
     val sugar: Double = 0.0,
+    /** Added after SCHEMA_VERSION 2. Zero in older payloads, which is right
+     *  for whole foods and understates sweets until they are reseeded. */
+    val freeSugar: Double = 0.0,
     val fiber: Double = 0.0,
     val protein: Double = 0.0,
     val fat: Double = 0.0,
@@ -221,6 +224,7 @@ data class FoodSnapshot(
         calories = calories,
         carbs = carbs,
         sugar = sugar,
+        freeSugar = freeSugar,
         fiber = fiber,
         protein = protein,
         fat = fat,
@@ -274,6 +278,7 @@ data class FoodSnapshot(
             calories = e.calories,
             carbs = e.carbs,
             sugar = e.sugar,
+            freeSugar = e.freeSugar,
             fiber = e.fiber,
             protein = e.protein,
             fat = e.fat,

@@ -7,6 +7,7 @@ data class NutrientGoals(
     val calories: Double,
     val carbs: Double,
     val sugar: Double,
+    val freeSugar: Double,
     val fiber: Double,
     val protein: Double,
     val fat: Double,
