@@ -56,7 +56,13 @@ data class AiNutrition(
  */
 /** The nutrient keys every reply must carry, in the order the prompt lists them. */
 private val NUTRIENT_KEYS = listOf(
-    "calories", "carbs", "sugar", "fiber", "protein", "fat", "saturatedFat",
+    // `freeSugar` is required, not optional, for the reason spelled out under
+    // OPTIONAL_NUTRIENT_KEYS below: a model skips a key it is not asked for.
+    // Unlike the fibre and protein breakdowns, an omission here is not "no
+    // published data" — every food has an answer, and for most of them it is
+    // zero. Leaving it optional would mean sweets quietly arriving at 0 g of
+    // free sugar, which is the one direction this field must never fail in.
+    "calories", "carbs", "sugar", "freeSugar", "fiber", "protein", "fat", "saturatedFat",
     "omega3", "cholesterol", "sodium", "calcium", "iron", "magnesium",
     "potassium", "zinc", "phosphorus", "selenium", "copper", "manganese",
     "vitaminA", "vitaminC", "vitaminD", "vitaminE", "vitaminK", "vitaminB12",
@@ -475,6 +481,7 @@ class AiNutritionApi {
         put("category", c.category.name)
         val n = c.nutrients
         put("calories", n.calories); put("carbs", n.carbs); put("sugar", n.sugar)
+        put("freeSugar", n.freeSugar)
         put("fiber", n.fiber); put("protein", n.protein); put("fat", n.fat)
         put("saturatedFat", n.saturatedFat); put("omega3", n.omega3)
         put("cholesterol", n.cholesterol); put("sodium", n.sodium)
