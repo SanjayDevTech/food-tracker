@@ -68,6 +68,8 @@ data class AnalysisProfile(
      *  with a desk job from a postal worker who never trains. */
     val trainingLoad: String,
     val dailyMovement: String,
+    /** Typical session length — training time is frequency times this. */
+    val sessionLength: String,
     val goalWeightKg: Double? = null,
 )
 

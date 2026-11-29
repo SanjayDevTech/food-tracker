@@ -1,6 +1,7 @@
 package com.example.foodtracker.ui.components
 
 import com.example.foodtracker.data.DailyMovement
+import com.example.foodtracker.data.SessionLength
 import com.example.foodtracker.data.TrainingLoad
 import com.example.foodtracker.data.WeightChangeRate
 
@@ -17,30 +18,32 @@ val TrainingLoad.title: String
 /**
  * Deliberately says *sessions*, not "exercise days". The old copy asked how
  * many days a week you exercised and then priced in a day's walking on top,
- * which is the mistake this whole split exists to undo — so the captions now
- * describe only what happens in the session, and the walking is asked for
- * separately in [DailyMovement.detail].
+ * which is the mistake this whole split exists to undo — so the captions
+ * describe only what happens in the session, the walking is asked for
+ * separately in [DailyMovement.detail], and how long a session runs is asked
+ * for separately again in [SessionLength.title].
+ *
+ * These said "around an hour" for a while, back when the arithmetic had to
+ * assume a length and the honest thing was to admit which. That is a question
+ * now, so the captions are back to saying only what they know.
  */
 val TrainingLoad.detail: String
     get() = when (this) {
         TrainingLoad.None -> "No deliberate training"
-        TrainingLoad.Occasional -> "A session or two most weeks, around an hour"
-        TrainingLoad.Regular -> "Three or four sessions a week, around an hour"
-        TrainingLoad.Frequent -> "Five or six sessions a week, around an hour"
-        TrainingLoad.Daily -> "Every day, or sessions well over an hour"
+        TrainingLoad.Occasional -> "A session or two, most weeks"
+        TrainingLoad.Regular -> "Three or four sessions a week"
+        TrainingLoad.Frequent -> "Five or six sessions a week"
+        TrainingLoad.Daily -> "A session every day"
     }
 
-/**
- * Shown under the training list, because every tier carries an assumption
- * about session length and only [TrainingLoad.Daily] used to admit it.
- *
- * Saying it is most of the fix. The arithmetic has to assume *some* length,
- * and a reader who trains in half-hour blocks can only correct for it if they
- * know the assumption is there — at which point dropping a tier is exactly the
- * right move, and costs nothing.
- */
-const val TRAINING_LENGTH_HINT: String =
-    "Sessions much shorter than an hour? Pick the tier below."
+/** "45 min" — short enough for one line in a two-column grid. */
+val SessionLength.title: String
+    get() = when (this) {
+        SessionLength.Short -> "30 min"
+        SessionLength.Medium -> "45 min"
+        SessionLength.Hour -> "An hour"
+        SessionLength.Long -> "90 min+"
+    }
 
 val DailyMovement.title: String
     get() = when (this) {

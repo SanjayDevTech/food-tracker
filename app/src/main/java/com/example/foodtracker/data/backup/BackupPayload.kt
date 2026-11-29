@@ -2,6 +2,7 @@ package com.example.foodtracker.data.backup
 
 import com.example.foodtracker.data.DailyMovement
 import com.example.foodtracker.data.Goal
+import com.example.foodtracker.data.SessionLength
 import com.example.foodtracker.data.TrainingLoad
 import com.example.foodtracker.data.ServingVariant
 import com.example.foodtracker.data.Sex
@@ -82,6 +83,8 @@ data class ProfileSnapshot(
     /** Added after SCHEMA_VERSION 2, when the activity dial was split in two. */
     val trainingLoad: String? = null,
     val dailyMovement: String? = null,
+    /** Added when session length stopped being assumed. Null reads as an hour. */
+    val sessionLength: String? = null,
 ) {
     fun toUserProfile() = UserProfile(
         name = name,
@@ -93,6 +96,7 @@ data class ProfileSnapshot(
             ?: legacyActivityLevel(activityLevel).first,
         dailyMovement = dailyMovement?.let { DailyMovement.fromName(it) }
             ?: legacyActivityLevel(activityLevel).second,
+        sessionLength = SessionLength.fromName(sessionLength),
         goal = Goal.fromName(goal),
         weightChangeRate = WeightChangeRate.fromName(weightChangeRate),
         goalWeightKg = goalWeightKg,
@@ -129,6 +133,7 @@ data class ProfileSnapshot(
             activityLevel = legacyActivityLevelName(profile.trainingLoad),
             trainingLoad = profile.trainingLoad.name,
             dailyMovement = profile.dailyMovement.name,
+            sessionLength = profile.sessionLength.name,
             goal = profile.goal.name,
             weightChangeRate = profile.weightChangeRate.name,
             hapticsEnabled = haptics,

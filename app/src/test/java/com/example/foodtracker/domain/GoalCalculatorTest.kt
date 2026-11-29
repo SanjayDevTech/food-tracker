@@ -2,6 +2,7 @@ package com.example.foodtracker.domain
 
 import com.example.foodtracker.data.DailyMovement
 import com.example.foodtracker.data.Goal
+import com.example.foodtracker.data.SessionLength
 import com.example.foodtracker.data.Sex
 import com.example.foodtracker.data.TrainingLoad
 import com.example.foodtracker.data.UserProfile
@@ -24,6 +25,7 @@ class GoalCalculatorTest {
         load: TrainingLoad = TrainingLoad.Regular,
         movement: DailyMovement = DailyMovement.Light,
         mix: Double? = null,
+        length: SessionLength = SessionLength.Hour,
         goal: Goal = Goal.Maintain,
     ) = UserProfile(
         ageYears = 25,
@@ -33,6 +35,7 @@ class GoalCalculatorTest {
         trainingLoad = load,
         dailyMovement = movement,
         trainingMix = mix,
+        sessionLength = length,
         goal = goal,
     )
 
@@ -72,7 +75,7 @@ class GoalCalculatorTest {
         assertTrue(GoalCalculator.tdee(walksOnly) > GoalCalculator.tdee(trainsOnly))
     }
 
-    /** A cardio session is worth getting on for twice a lifting one. */
+    /** An hour of cardio is worth well over twice an hour of lifting. */
     @Test
     fun `training mix changes what a session is worth`() {
         val gym = GoalCalculator.tdee(profile(load = TrainingLoad.Frequent, mix = 0.0))
@@ -83,26 +86,47 @@ class GoalCalculatorTest {
         assertEquals("unset reads as the midpoint", bothEqually, GoalCalculator.tdee(profile(load = TrainingLoad.Frequent)), 0.01)
         val gymBump = gym - GoalCalculator.tdee(profile(load = TrainingLoad.None))
         val runBump = run - GoalCalculator.tdee(profile(load = TrainingLoad.None))
-        // Pinned to the documented session costs — 0.22 for a typical cardio
-        // session against 0.12 for a lifting one. Deliberately tight: moving
-        // either constant should require coming back here and meaning it.
-        assertEquals(0.22 / 0.12, runBump / gymBump, 0.01)
+        // Pinned to the documented per-hour costs — 0.28 for cardio against
+        // 0.12 for lifting. Deliberately tight: moving either constant should
+        // require coming back here and meaning it.
+        assertEquals(0.28 / 0.12, runBump / gymBump, 0.01)
     }
 
     /**
-     * The cardio end prices a *typical* session, not a full hour of running.
+     * Session length scales training linearly, because it is asked rather
+     * than assumed.
      *
-     * It used to be 0.28 — an hour at 8-9 METs — while the tier labels only
-     * ever said "sessions". A 30-minute runner was charged for 60 minutes:
-     * 175 kcal a day too much at five or six a week, 255 at daily, and always
-     * in the direction that quietly feeds someone.
+     * Two earlier attempts to dodge the question both failed, in opposite
+     * directions. Pricing a notional hour charged a 30-minute runner for 60
+     * minutes -- 175 kcal a day too much at five or six sessions a week.
+     * Pricing a notional "typical session" instead only moved the error, since
+     * length tracks frequency: a five-a-week runner does 45-60 minutes, a
+     * once-a-week one does 30. No constant is right for both.
      */
     @Test
-    fun `cardio is priced as a typical session, not a full hour of running`() {
-        val runner = profile(load = TrainingLoad.Frequent, movement = DailyMovement.Desk, mix = 1.0)
-        assertEquals(1.4229, GoalCalculator.activityMultiplier(runner), 0.001)
-        // What the old hour-priced pole would have given.
-        assertTrue(GoalCalculator.tdee(runner) < 1673.75 * 1.47 - 50)
+    fun `session length scales what training costs`() {
+        val desk = DailyMovement.Desk
+        val untrained = GoalCalculator.tdee(profile(load = TrainingLoad.None, movement = desk))
+        val halfHour =
+            profile(load = TrainingLoad.Frequent, movement = desk, mix = 1.0, length = SessionLength.Short)
+        val fullHour =
+            profile(load = TrainingLoad.Frequent, movement = desk, mix = 1.0, length = SessionLength.Hour)
+
+        val halfBump = GoalCalculator.tdee(halfHour) - untrained
+        val fullBump = GoalCalculator.tdee(fullHour) - untrained
+        assertEquals("half the time, half the cost", fullBump / 2.0, halfBump, 0.01)
+
+        // The 30-minute runner is no longer charged for an hour of running.
+        assertEquals(1.36, GoalCalculator.activityMultiplier(halfHour), 0.001)
+        assertTrue(GoalCalculator.tdee(halfHour) < GoalCalculator.tdee(fullHour) - 150)
+    }
+
+    /** Length is burn, not repair: the protein target must not move with it. */
+    @Test
+    fun `protein ignores session length`() {
+        val short = profile(load = TrainingLoad.Frequent, length = SessionLength.Short)
+        val long = profile(load = TrainingLoad.Frequent, length = SessionLength.Long)
+        assertEquals(GoalCalculator.proteinPerKg(short), GoalCalculator.proteinPerKg(long), 0.0001)
     }
 
     /** The scale still spans what it used to; you just reach the ends honestly. */
@@ -110,11 +134,18 @@ class GoalCalculatorTest {
     fun `multiplier stays in the range the literature supports`() {
         val lowest = GoalCalculator.activityMultiplier(profile(load = TrainingLoad.None, movement = DailyMovement.Desk))
         val highest = GoalCalculator.activityMultiplier(
-            profile(load = TrainingLoad.Daily, movement = DailyMovement.Labour, mix = 1.0),
+            profile(
+                load = TrainingLoad.Daily,
+                movement = DailyMovement.Labour,
+                mix = 1.0,
+                length = SessionLength.Long,
+            ),
         )
         assertEquals(1.25, lowest, 0.001)
-        assertTrue("top of the scale should still reach athlete territory", highest > 1.85)
-        assertTrue(highest < 2.0)
+        // Manual work plus 90 minutes of cardio every day. A real person, and
+        // inside the FAO/WHO "vigorously active" band of 2.0-2.4 -- but only
+        // reachable by answering all four questions that way.
+        assertEquals(2.07, highest, 0.001)
     }
 
     /** Movement is burn, not repair: it must not touch the protein target. */

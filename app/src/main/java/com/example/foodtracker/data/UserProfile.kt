@@ -11,6 +11,8 @@ data class UserProfile(
     val weightKg: Double = 65.0,
     /** How much someone trains. Drives protein, and the exercise half of TDEE. */
     val trainingLoad: TrainingLoad = TrainingLoad.Regular,
+    /** How long a session usually runs. Scales the exercise half; protein ignores it. */
+    val sessionLength: SessionLength = SessionLength.Hour,
     /** How much someone moves otherwise. Drives the other half, and nothing else. */
     val dailyMovement: DailyMovement = DailyMovement.Light,
     val goal: Goal = Goal.Maintain,
@@ -37,8 +39,8 @@ data class UserProfile(
      *
      * Optional. [trainingLoad] already says *how much* someone trains; this
      * says *what kind*. It matters twice over: protein requirements turn on it
-     * directly, and a typical cardio session costs getting on for twice what a
-     * typical lifting one does, so it sets the calorie value of a session too.
+     * directly, and an hour of cardio costs well over twice an hour of lifting,
+     * so it sets the calorie value of training time too.
      * Null means the question was never answered and is read as
      * [TRAINING_MIX_BALANCED], so skipping it leaves every target exactly as
      * it was before the field existed.

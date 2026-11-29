@@ -1,13 +1,15 @@
 package com.example.foodtracker.ui.screens.onboarding
 
 import com.example.foodtracker.ui.components.detail
-import com.example.foodtracker.ui.components.TRAINING_LENGTH_HINT
 import com.example.foodtracker.ui.components.TrainingMixRow
 import com.example.foodtracker.ui.components.steps
 import com.example.foodtracker.ui.components.title
 import com.example.foodtracker.ui.components.OptionGrid
+import com.example.foodtracker.ui.components.SubLabel
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardOptions
+import com.example.foodtracker.ui.components.OptionGrid
+import com.example.foodtracker.ui.components.SubLabel
 import com.example.foodtracker.ui.components.OptionList
 import com.example.foodtracker.ui.theme.Radius
 import androidx.compose.ui.draw.clip
@@ -69,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.foodtracker.data.DailyMovement
+import com.example.foodtracker.data.SessionLength
 import com.example.foodtracker.data.TrainingLoad
 import com.example.foodtracker.data.AiProvider
 import com.example.foodtracker.data.Goal
@@ -307,11 +310,13 @@ private fun AboutYouPage(state: OnboardingUiState, vm: OnboardingViewModel) {
                 caption = { it.detail },
                 label = { it.title },
             )
-            Spacer(Modifier.height(Spacing.s))
-            Text(
-                TRAINING_LENGTH_HINT,
-                style = AppText.bodyS,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Spacer(Modifier.height(Spacing.l))
+            SubLabel("How long is a session?")
+            OptionGrid(
+                options = SessionLength.entries,
+                selected = state.profile.sessionLength,
+                onSelect = vm::setSessionLength,
+                label = { it.title },
             )
             Spacer(Modifier.height(Spacing.l))
             // Sits with the frequency it scales, as in the profile editor. It

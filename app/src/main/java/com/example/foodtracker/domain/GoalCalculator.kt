@@ -28,37 +28,31 @@ object GoalCalculator {
     }
 
     /**
-     * What one typical training session costs, as a fraction of a day's BMR,
-     * net of the BMR that time would have cost anyway.
+     * What one *hour* of training costs, as a fraction of a day's BMR, net of
+     * the BMR that hour would have cost anyway.
      *
      * Lifting and cardio are nowhere near equivalent, and the gap is the whole
      * reason this is a function rather than a constant. The Compendium of
      * Physical Activities puts weight training with ordinary rest periods at
      * about 3.5 METs: an hour costs a 70 kg person around 245 kcal gross, but
      * ~70 of those are the BMR they would have burned sitting in a chair, so
-     * the session is worth about 175 kcal net - call it 0.11 of a day's BMR,
-     * and 0.12 with the modest afterburn.
+     * the hour is worth about 175 kcal net - call it 0.11 of a day's BMR, and
+     * 0.12 with the modest afterburn. Endurance work at 8-9 METs is worth
+     * well over twice that.
      *
-     * Each end prices a *typical session of that kind*, which is the only
-     * footing on which the two are comparable. An hour of each is not: gym
-     * sessions really do run about an hour, cardio sessions usually do not, and
-     * pricing both by the hour charged a 30-minute runner for 60 minutes of
-     * running. At 8-9 METs that error ran to 175 kcal a day at five or six
-     * sessions a week and 255 at daily - and it only ever ran one way, since
-     * almost nobody runs two hours six times a week. Overstating TDEE is the
-     * failure that quietly feeds people, which is the whole thing
-     * [com.example.foodtracker.data.TrainingLoad] exists to stop doing.
+     * An hour is the honest unit for both only because
+     * [com.example.foodtracker.data.SessionLength] now scales it. Two earlier
+     * attempts to dodge that question both failed, in opposite directions:
+     * pricing a notional hour overcharged anyone whose sessions were shorter,
+     * and pricing a notional "typical session" undercharged the committed
+     * runner while still overcharging the casual one, because length tracks
+     * frequency. There is no constant that is right for both, so this one
+     * stopped trying to be.
      *
-     * So the cardio end is 0.22: around 45 minutes at 8 METs, a committed but
-     * ordinary session, rather than 0.28 for a full hour of running. Someone
-     * whose sessions are much longer or shorter than typical should say so by
-     * moving a frequency tier, not by dragging this slider - the slider is
-     * about what kind of work it is.
-     *
-     * [UserProfile.trainingMix] already asks which of the two someone does, for
-     * protein. It belongs here too, and an unset mix sits at the midpoint.
+     * [UserProfile.trainingMix] already asks which kind of work someone does,
+     * for protein. It belongs here too, and an unset mix sits at the midpoint.
      */
-    private fun sessionCost(mix: Double): Double = 0.12 + (0.10 * mix)
+    private fun sessionCost(mix: Double): Double = 0.12 + (0.16 * mix)
 
     /**
      * The TDEE multiplier: non-exercise movement, plus what the training on top
@@ -66,15 +60,16 @@ object GoalCalculator {
      *
      * Additive rather than a single lookup, because the two inputs are
      * independent - see [com.example.foodtracker.data.TrainingLoad] for why
-     * they used to be one dial and what that got wrong. The range still spans
-     * roughly 1.25 to 1.9, so nobody's targets move house; what changes is that
-     * you now reach the top by being someone who trains daily *and* moves all
-     * day, rather than by picking one option that assumed both.
+     * they used to be one dial and what that got wrong. The range runs from
+     * 1.25 to about 2.07, and the top is reached only by someone who moves all
+     * day *and* trains long sessions every day - which is a real person, and
+     * sits inside the FAO/WHO "vigorously active" band of 2.0-2.4, rather than
+     * being handed out by one dial that assumed all three.
      */
     fun activityMultiplier(profile: UserProfile): Double {
         val mix = profile.trainingMix?.coerceIn(0.0, 1.0) ?: UserProfile.TRAINING_MIX_BALANCED
-        val training = profile.trainingLoad.sessionEquivalents * sessionCost(mix) / 7.0
-        return profile.dailyMovement.baseMultiplier + training
+        val hoursPerWeek = profile.trainingLoad.sessionsPerWeek * profile.sessionLength.hours
+        return profile.dailyMovement.baseMultiplier + (hoursPerWeek * sessionCost(mix) / 7.0)
     }
 
     fun tdee(profile: UserProfile): Double = bmr(profile) * activityMultiplier(profile)

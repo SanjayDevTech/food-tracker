@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.foodtracker.data.DailyMovement
+import com.example.foodtracker.data.SessionLength
 import com.example.foodtracker.data.TrainingLoad
 import com.example.foodtracker.data.AiModel
 import com.example.foodtracker.data.AiProvider
@@ -68,6 +69,8 @@ class OnboardingViewModel(
     fun setTrainingLoad(load: TrainingLoad) = mutate { it.copy(trainingLoad = load) }
 
     fun setDailyMovement(move: DailyMovement) = mutate { it.copy(dailyMovement = move) }
+
+    fun setSessionLength(len: SessionLength) = mutate { it.copy(sessionLength = len) }
 
     fun setTrainingMix(mix: Double) = mutate { it.copy(trainingMix = mix) }
     fun setGoal(goal: Goal) = mutate { p ->

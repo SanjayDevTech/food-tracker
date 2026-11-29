@@ -4,6 +4,9 @@ import com.example.foodtracker.ui.components.detail
 import com.example.foodtracker.ui.components.steps
 import com.example.foodtracker.ui.components.title
 import com.example.foodtracker.ui.components.OptionGrid
+import com.example.foodtracker.ui.components.SubLabel
+import com.example.foodtracker.ui.components.OptionGrid
+import com.example.foodtracker.ui.components.SubLabel
 import com.example.foodtracker.ui.components.OptionList
 import com.example.foodtracker.ui.components.atoms.AppTextField
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.foodtracker.data.DailyMovement
+import com.example.foodtracker.data.SessionLength
 import com.example.foodtracker.data.TrainingLoad
 import com.example.foodtracker.data.Goal
 import com.example.foodtracker.data.Sex
@@ -42,7 +46,6 @@ import com.example.foodtracker.ui.appViewModel
 import com.example.foodtracker.ui.components.BmiBar
 import com.example.foodtracker.ui.components.ExclusiveButtonGroup
 import com.example.foodtracker.ui.components.HapticSlider
-import com.example.foodtracker.ui.components.TRAINING_LENGTH_HINT
 import com.example.foodtracker.ui.components.TrainingMixRow
 import com.example.foodtracker.ui.components.NumberStepper
 import com.example.foodtracker.ui.components.atoms.AppDivider
@@ -214,11 +217,16 @@ fun EditProfileScreen(onBack: () -> Unit) {
                         caption = { it.detail },
                         label = { it.title },
                     )
-                    Spacer(Modifier.height(Spacing.s))
-                    Text(
-                        TRAINING_LENGTH_HINT,
-                        style = AppText.bodyS,
-                        color = scheme.onSurfaceVariant,
+                    Spacer(Modifier.height(Spacing.l))
+                    // Frequency times this is training time. Asked rather than
+                    // assumed: every constant tried here was wrong for someone,
+                    // because length tracks how often people train.
+                    SubLabel("How long is a session?")
+                    OptionGrid(
+                        options = SessionLength.entries,
+                        selected = draft.sessionLength,
+                        onSelect = { len -> vm.updateDraft { it.copy(sessionLength = len) } },
+                        label = { it.title },
                     )
                     Spacer(Modifier.height(Spacing.l))
                     TrainingMixRow(
@@ -401,17 +409,6 @@ private fun GoalWeightSlider(
         granularity = 1f,
         stepBy = 0.1f,
         onSliderChange = { onUpdate { p -> p.copy(goalWeightKg = it.roundToInt().toDouble()) } },
-    )
-}
-
-/** Heading for one of the two questions inside the Activity section. */
-@Composable
-private fun SubLabel(text: String) {
-    Text(
-        text,
-        style = AppText.label,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = Spacing.s),
     )
 }
 

@@ -97,28 +97,61 @@ enum class Sex(val displayName: String) {
  * still was overfed by it - about 400 kcal a day at the middle setting - and
  * had no way to say so. Splitting the dial is the fix.
  *
- * [sessionEquivalents] is how many *typical* sessions a week the tier stands
- * for, with what a typical session costs left to
- * [com.example.foodtracker.domain.GoalCalculator] - it differs by a factor of
- * two between lifting and cardio, so there is no one number to put here. The
- * top tier is above seven on purpose: people who train every day also tend to
- * train longer, and that is cheaper to model than asking for a duration nobody
- * wants to maintain. [proteinBump] is the g/kg this tier adds to the goal
- * baseline - see [com.example.foodtracker.domain.GoalCalculator.proteinPerKg].
+ * [sessionsPerWeek] is exactly that and nothing more. It used to carry a
+ * second, unstated job - the top tier was eight rather than seven because
+ * people who train daily also tend to train longer - and that fudge is gone
+ * now [SessionLength] asks the question outright. One field, one meaning.
+ *
+ * [proteinBump] is the g/kg this tier adds to the goal baseline; see
+ * [com.example.foodtracker.domain.GoalCalculator.proteinPerKg]. Note it keys
+ * off frequency and not off [SessionLength]: the ISSN bands this was
+ * calibrated against are stated per training day rather than per minute, and
+ * the tiers already land inside them. Folding length in would need the whole
+ * thing re-derived, so it is left alone deliberately.
  */
 enum class TrainingLoad(
     val displayName: String,
-    val sessionEquivalents: Double,
+    val sessionsPerWeek: Double,
     val proteinBump: Double,
 ) {
     None("No training", 0.0, 0.0),
     Occasional("1-2 sessions a week", 1.5, 0.2),
     Regular("3-4 sessions a week", 3.5, 0.4),
     Frequent("5-6 sessions a week", 5.5, 0.55),
-    Daily("Daily, or long sessions", 8.0, 0.7);
+    Daily("Every day", 7.0, 0.7);
 
     companion object {
         fun fromName(name: String?): TrainingLoad = entries.firstOrNull { it.name == name } ?: Regular
+    }
+}
+
+/**
+ * How long a training session usually runs, in hours.
+ *
+ * Asked because the arithmetic cannot avoid assuming *something*, and every
+ * silent assumption here has been wrong for somebody. Pricing a notional hour
+ * charged a 30-minute runner for 60 minutes of running - 175 kcal a day too
+ * much at five or six sessions a week - and pricing a notional "typical
+ * session" instead only moved the error around, because session length tracks
+ * how often someone trains: a five-a-week runner does 45-60 minutes, a
+ * once-a-week one does 30. No single constant is right for both, so the
+ * constant is gone and this is a question.
+ *
+ * That lets [com.example.foodtracker.domain.GoalCalculator.sessionCost] go
+ * back to pricing an honest *hour* of each kind of work, straight off the
+ * Compendium's MET values, with [hours] doing the scaling.
+ *
+ * [Hour] is the default, which is what every frequency caption already implied
+ * before this question existed.
+ */
+enum class SessionLength(val displayName: String, val hours: Double) {
+    Short("About 30 minutes", 0.5),
+    Medium("About 45 minutes", 0.75),
+    Hour("About an hour", 1.0),
+    Long("90 minutes or more", 1.5);
+
+    companion object {
+        fun fromName(name: String?): SessionLength = entries.firstOrNull { it.name == name } ?: Hour
     }
 }
 

@@ -42,6 +42,7 @@ private object Keys {
     val WEIGHT = doublePreferencesKey("weight_kg")
     val TRAINING_LOAD = stringPreferencesKey("training_load")
     val DAILY_MOVEMENT = stringPreferencesKey("daily_movement")
+    val SESSION_LENGTH = stringPreferencesKey("session_length")
     /** The pre-split single dial. Read once, then dropped on the next save. */
     val LEGACY_ACTIVITY = stringPreferencesKey("activity_level")
     val GOAL = stringPreferencesKey("goal")
@@ -121,6 +122,10 @@ class ProfileStore(
             dailyMovement = p[Keys.DAILY_MOVEMENT]
                 ?.let { DailyMovement.fromName(it) }
                 ?: legacyActivityLevel(p[Keys.LEGACY_ACTIVITY]).second,
+            // Absent for every profile written before the question existed.
+            // `fromName` reads that as `Hour`, which is what the frequency
+            // captions already implied back then.
+            sessionLength = SessionLength.fromName(p[Keys.SESSION_LENGTH]),
             goal = Goal.fromName(p[Keys.GOAL] ?: Goal.Maintain.name),
             weightChangeRate = WeightChangeRate.fromName(p[Keys.WEIGHT_CHANGE_RATE]),
             goalWeightKg = p[Keys.GOAL_WEIGHT],
@@ -195,6 +200,7 @@ class ProfileStore(
             p[Keys.WEIGHT] = profile.weightKg
             p[Keys.TRAINING_LOAD] = profile.trainingLoad.name
             p[Keys.DAILY_MOVEMENT] = profile.dailyMovement.name
+            p[Keys.SESSION_LENGTH] = profile.sessionLength.name
             p.remove(Keys.LEGACY_ACTIVITY)
             p[Keys.GOAL] = profile.goal.name
             p[Keys.WEIGHT_CHANGE_RATE] = profile.weightChangeRate.name
