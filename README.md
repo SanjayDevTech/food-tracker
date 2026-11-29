@@ -72,9 +72,15 @@ into a clear picture of what it really added up to.
 - **Streaks and rhythm.** A day streak with your best run, and an 18-week heatmap of how
   close each day came to your calorie goal.
 - **30 nutrients, not four:** calories and macros, then fibre, sugar, omega-3,
-  cholesterol, nine minerals and thirteen vitamins, each against a target worked out for
-  you. Limits (sugar, saturated fat, sodium) are drawn as limits: 40% of a cap is a good
-  day, not a shortfall. Dietary cholesterol is tracked without a target, because no
+  cholesterol, nine minerals and twelve vitamins, each against a target worked out for
+  you. Limits (free sugar, saturated fat, sodium) are drawn as limits: 40% of a cap is a
+  good day, not a shortfall.
+- **Sugar counted the way the guideline means it.** The 10%-of-energy ceiling is a limit on
+  *free* sugars — added sugar, and the sugar in honey, jaggery, syrups and juice — so that
+  is what the app holds you to. The sugar in whole fruit, vegetables and milk is reported
+  beside it and counts against nothing, because three bananas are not three jalebis.
+- **Two fields are tracked without a target**, which is not the same as a target of zero:
+  total sugar, because the limit belongs on free sugar, and dietary cholesterol, because no
   current guideline sets one (see `NutrientTarget.Untargeted`).
 - **Find foods rich in** any nutrient you're short on, ranked across the whole catalogue.
 
@@ -87,8 +93,11 @@ into a clear picture of what it really added up to.
 - **Macro split, nutrient consistency and water** over 7, 30, 90 or 365 days.
 
 ### And the rest
-- **Targets from your body:** BMR and TDEE from age, sex, height, weight and activity, then
-  a calorie goal from your plan. Change any of it and all 30 targets follow.
+- **Targets from your body:** BMR and TDEE from age, sex, height, weight and how you move,
+  then a calorie goal from your plan. Training is asked for separately from the rest of your
+  day — how often you train, how long a session runs and how it splits between lifting and
+  cardio, then how much you move otherwise — so a desk job that lifts five times a week is
+  not priced as an active lifestyle. Change any of it and all 30 targets follow.
 - **A meal plan** as a shortcut: decide what you'll eat by meal, then log it in a tap.
 - **Reminders** for each meal, water and the weigh-in, on Doze-aware alarms.
 - **Two home-screen widgets:** calories left, and the macro split.
