@@ -8,13 +8,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -202,7 +202,9 @@ fun AppSwitch(
 
 /**
  * The app slider: a thick, full-width bar that fills in ink up to the value,
- * with a small grip line at the fill's edge. Tap anywhere to jump there, or
+ * with a small grip line at the fill's edge. The fill never shrinks below
+ * [SliderBarHeight], so at the bottom of the range there is still a round stub
+ * holding the grip rather than an empty track. Tap anywhere to jump there, or
  * drag along it. It only claims sideways drags, so a list still scrolls when
  * a finger lands on it. Prefer [com.example.foodtracker.ui.components.HapticSlider],
  * which adds a tick as the value crosses each step.
@@ -223,6 +225,16 @@ fun AppSlider(
     val span = valueRange.endInclusive - valueRange.start
     val fraction = if (span > 0f) ((value - valueRange.start) / span).coerceIn(0f, 1f) else 0f
     var width by remember { mutableIntStateOf(0) }
+    // The grip line lives *inside* the fill, so a fill of zero width takes the
+    // thumb with it and the slider looks like it has no handle at all — which
+    // is what happened at the bottom of every range. Floor the fraction rather
+    // than putting a minimum on the fill: `fillMaxWidth` hands down a *fixed*
+    // width, so a plain `widthIn` there is silently discarded, and a
+    // `requiredWidthIn` goes too far the other way — it ignores the incoming
+    // width outright, which stops the fill tracking the value at all.
+    val minFillPx = with(LocalDensity.current) { SliderBarHeight.toPx() }
+    val fillFraction =
+        if (width > 0) fraction.coerceAtLeast((minFillPx / width).coerceAtMost(1f)) else fraction
     var dragX by remember { mutableFloatStateOf(0f) }
     val latest by rememberUpdatedState(onValueChange)
     fun valueAt(x: Float): Float {
@@ -274,8 +286,7 @@ fun AppSlider(
         ) {
             Box(
                 Modifier
-                    .fillMaxWidth(fraction)
-                    .widthIn(min = SliderBarHeight)
+                    .fillMaxWidth(fillFraction)
                     .fillMaxHeight()
                     .clip(shape)
                     .background(if (enabled) scheme.primary else scheme.outline),
