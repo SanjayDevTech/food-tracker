@@ -103,7 +103,7 @@ into a clear picture of what it really added up to.
 - **Two home-screen widgets:** calories left, and the macro split.
 - **Backup and restore** to Google Drive or any folder, as plain JSON you can read, plus
   automatic snapshots. **Clear diary** or **reset the app** any time.
-- **Light, dark or match system**, light by default.
+- **Light, dark or match system**, matching your phone by default.
 
 ## Privacy
 

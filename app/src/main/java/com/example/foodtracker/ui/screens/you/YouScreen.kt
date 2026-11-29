@@ -69,7 +69,7 @@ fun YouScreen(
     var showCustomFoods by remember { mutableStateOf(false) }
     var showAppearance by remember { mutableStateOf(false) }
     val container = LocalAppContainer.current
-    val themeMode by container.profileStore.themeMode.collectAsStateWithLifecycle(ThemeMode.Light)
+    val themeMode by container.profileStore.themeMode.collectAsStateWithLifecycle(ThemeMode.System)
     val scope = rememberCoroutineScope()
 
     // Counted here rather than in the view model's init so the filesystem is
