@@ -2,6 +2,7 @@ package com.example.foodtracker.ui.screens.you
 
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
+import com.example.foodtracker.ui.components.title
 import com.example.foodtracker.ui.components.atoms.AppSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -195,7 +196,7 @@ fun ProfileHeader(
             Text("Activity", style = AppText.eyebrow, color = scheme.onSurfaceVariant)
             Spacer(Modifier.width(Spacing.m))
             Text(
-                profile.activityLevel.displayName,
+                "${profile.trainingLoad.title} · ${profile.dailyMovement.title}",
                 style = AppText.label,
                 color = scheme.onSurface,
                 maxLines = 1,

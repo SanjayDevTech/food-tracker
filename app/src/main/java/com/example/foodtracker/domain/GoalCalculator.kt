@@ -1,6 +1,5 @@
 package com.example.foodtracker.domain
 
-import com.example.foodtracker.data.ActivityLevel
 import com.example.foodtracker.data.Goal
 import com.example.foodtracker.data.NutrientGoals
 import com.example.foodtracker.data.Sex
@@ -28,7 +27,47 @@ object GoalCalculator {
         }
     }
 
-    fun tdee(profile: UserProfile): Double = bmr(profile) * profile.activityLevel.multiplier
+    /**
+     * What one hour-long training session costs, as a fraction of a day's BMR,
+     * net of the BMR that hour would have cost anyway.
+     *
+     * Lifting and cardio are nowhere near equivalent, and the gap is the whole
+     * reason this is a function rather than a constant. The Compendium of
+     * Physical Activities puts weight training with ordinary rest periods at
+     * about 3.5 METs: an hour costs a 70 kg person around 245 kcal gross, but
+     * ~70 of those are the BMR they would have burned sitting in a chair, so
+     * the session is worth about 175 kcal net - call it 0.11 of a day's BMR,
+     * and 0.12 with the modest afterburn. Running sits near 9 METs and is worth
+     * more than twice that even over a shorter session.
+     *
+     * [UserProfile.trainingMix] already asks which of the two someone does, for
+     * protein. It belongs here too, and an unset mix sits at the midpoint.
+     *
+     * Note this prices a notional *hour* of each, matching
+     * [com.example.foodtracker.data.TrainingLoad.sessionEquivalents]. Someone
+     * whose cardio is a half-hour jog should say so with a lower frequency
+     * tier rather than by dragging this slider back towards lifting.
+     */
+    private fun sessionCost(mix: Double): Double = 0.12 + (0.16 * mix)
+
+    /**
+     * The TDEE multiplier: non-exercise movement, plus what the training on top
+     * of it actually costs, averaged across the week.
+     *
+     * Additive rather than a single lookup, because the two inputs are
+     * independent - see [com.example.foodtracker.data.TrainingLoad] for why
+     * they used to be one dial and what that got wrong. The range still spans
+     * roughly 1.25 to 1.9, so nobody's targets move house; what changes is that
+     * you now reach the top by being someone who trains daily *and* moves all
+     * day, rather than by picking one option that assumed both.
+     */
+    fun activityMultiplier(profile: UserProfile): Double {
+        val mix = profile.trainingMix?.coerceIn(0.0, 1.0) ?: UserProfile.TRAINING_MIX_BALANCED
+        val training = profile.trainingLoad.sessionEquivalents * sessionCost(mix) / 7.0
+        return profile.dailyMovement.baseMultiplier + training
+    }
+
+    fun tdee(profile: UserProfile): Double = bmr(profile) * activityMultiplier(profile)
 
     /**
      * Signed daily kcal delta for the chosen goal at the chosen pace. Lose
@@ -48,22 +87,25 @@ object GoalCalculator {
      * Grams of protein per kg of body weight. Protein is the one macro set
      * from body mass rather than from calories, so it has to account for
      * training: 1.2 g/kg is roughly the sedentary RDA and is far too low for
-     * someone holding their weight while lifting. [ActivityLevel] is the only
-     * training signal the profile carries, so it does that work here — a
-     * Maintain goal runs 1.0 g/kg sedentary up to 1.8 g/kg for an athlete,
-     * which is where muscle gain at stable weight actually sits.
+     * someone holding their weight while lifting. [UserProfile.trainingLoad]
+     * carries that signal — a Maintain goal runs 1.0 g/kg untrained up to
+     * 1.7 g/kg for someone training daily, which is where muscle gain at stable
+     * weight actually sits. [UserProfile.dailyMovement] deliberately does *not*
+     * appear here: walking to work raises what you burn, not what you need to
+     * rebuild, and folding it in is what made the old single dial hand a
+     * sedentary five-day lifter the protein target of someone who trains less.
      *
      * Lose and Gain start higher for different reasons: a deficit needs the
      * extra protein to spare lean mass, a surplus to build it.
      *
-     * [UserProfile.trainingMix] then splits that activity bump by *kind* of
-     * training, because the two are not equivalent: the ISSN puts strength
-     * athletes around 1.6-2.0 g/kg and endurance athletes around 1.2-1.4. All
-     * gym takes 125% of the bump, all running 75%, and the unset midpoint
-     * takes it whole — so a profile that never touches the slider gets the
-     * same number it did before the field existed. The two are multiplied
-     * rather than added, which also means the mix correctly does nothing at
-     * Sedentary: there is no training to characterise.
+     * [UserProfile.trainingMix] then splits that bump by *kind* of training,
+     * because the two are not equivalent: the ISSN puts strength athletes
+     * around 1.6-2.0 g/kg and endurance athletes around 1.2-1.4. All gym takes
+     * 125% of the bump, all running 75%, and the unset midpoint takes it whole
+     * — so a profile that never touches the slider gets the same number it did
+     * before the field existed. The two are multiplied rather than added, which
+     * also means the mix correctly does nothing at [com.example.foodtracker.data.TrainingLoad.None]: there
+     * is no training to characterise.
      */
     fun proteinPerKg(profile: UserProfile): Double {
         val base = when (profile.goal) {
@@ -71,13 +113,7 @@ object GoalCalculator {
             Goal.Gain -> 1.3
             Goal.Lose -> 1.5
         }
-        val training = when (profile.activityLevel) {
-            ActivityLevel.Sedentary -> 0.0
-            ActivityLevel.Light -> 0.2
-            ActivityLevel.Moderate -> 0.4
-            ActivityLevel.Active -> 0.6
-            ActivityLevel.VeryActive -> 0.8
-        }
+        val training = profile.trainingLoad.proteinBump
         val mix = profile.trainingMix?.coerceIn(0.0, 1.0) ?: UserProfile.TRAINING_MIX_BALANCED
         val emphasis = 1.25 - (0.5 * mix)
         // Clamped to the span the literature actually supports. Only the

@@ -79,16 +79,93 @@ enum class Sex(val displayName: String) {
     }
 }
 
-enum class ActivityLevel(val displayName: String, val multiplier: Double) {
-    Sedentary("Sedentary (little/no exercise)", 1.2),
-    Light("Light (1-3 days/week)", 1.375),
-    Moderate("Moderate (3-5 days/week)", 1.55),
-    Active("Active (6-7 days/week)", 1.725),
-    VeryActive("Very Active (athlete)", 1.9);
+/**
+ * How much deliberate training someone does in a typical week.
+ *
+ * This is *training only*. How much someone moves the rest of the day is
+ * [DailyMovement], and the two are genuinely independent: a desk job with five
+ * gym sessions and a postal round with none are different people who used to
+ * get the same answer.
+ *
+ * They used to be one dial, `ActivityLevel`, and that was a real bug rather
+ * than a simplification. Its options were labelled by exercise frequency
+ * ("Moderate - exercise 3-5 days a week") but its multipliers came straight
+ * from Harris-Benedict, where they stand for *total* daily activity: job,
+ * walking, fidgeting and training together. So picking an option by the only
+ * thing its label mentioned also, silently, bought you the non-exercise
+ * movement of an average person. Someone who trains hard and otherwise sits
+ * still was overfed by it - about 400 kcal a day at the middle setting - and
+ * had no way to say so. Splitting the dial is the fix.
+ *
+ * [sessionEquivalents] is how many hour-long sessions a week the tier stands
+ * for. The top one is above seven on purpose: people who train every day also
+ * tend to train longer, and that is cheaper to model here than asking for a
+ * duration nobody wants to maintain. [proteinBump] is the g/kg this tier adds
+ * to the goal baseline - see [com.example.foodtracker.domain.GoalCalculator.proteinPerKg].
+ */
+enum class TrainingLoad(
+    val displayName: String,
+    val sessionEquivalents: Double,
+    val proteinBump: Double,
+) {
+    None("No training", 0.0, 0.0),
+    Occasional("1-2 sessions a week", 1.5, 0.2),
+    Regular("3-4 sessions a week", 3.5, 0.4),
+    Frequent("5-6 sessions a week", 5.5, 0.55),
+    Daily("Daily, or long sessions", 8.0, 0.7);
 
     companion object {
-        fun fromName(name: String): ActivityLevel = entries.firstOrNull { it.name == name } ?: Moderate
+        fun fromName(name: String?): TrainingLoad = entries.firstOrNull { it.name == name } ?: Regular
     }
+}
+
+/**
+ * Everything someone burns beyond their BMR that isn't training: the walk to
+ * work, standing, stairs, chores, fidgeting. NEAT, in the literature, and for
+ * most people it is a bigger number than their exercise.
+ *
+ * [baseMultiplier] is the whole TDEE multiplier *before* training is added, so
+ * it carries BMR itself, the thermic effect of food, and this much movement.
+ * [Desk] sits at 1.25 rather than the textbook 1.2 because 1.2 describes
+ * someone who does not get up, which is a hospital bed and not a desk job.
+ * Training is added on top in
+ * [com.example.foodtracker.domain.GoalCalculator.activityMultiplier], so the
+ * top of the old scale is now reached by a combination - a physical job plus
+ * daily training lands near 1.9, where "Very Active (athlete)" used to sit on
+ * its own.
+ */
+enum class DailyMovement(val displayName: String, val baseMultiplier: Double) {
+    Desk("Sitting most of the day", 1.25),
+    Light("Some walking", 1.35),
+    OnFeet("On your feet a lot", 1.47),
+    Labour("Moving all day", 1.65);
+
+    companion object {
+        fun fromName(name: String?): DailyMovement = entries.firstOrNull { it.name == name } ?: Light
+    }
+}
+
+/**
+ * Reads a value stored by the old single `ActivityLevel` dial as the
+ * [TrainingLoad] / [DailyMovement] pair that replaces it.
+ *
+ * Each old option is mapped to the training frequency its *label* promised,
+ * paired with the movement its *multiplier* was quietly assuming - ordinary
+ * walking for the middle of the range, more than that for "athlete or physical
+ * job". The resulting calorie targets are a little lower than the old ones at
+ * the top of the scale. That is the correction, not a regression: the old
+ * numbers were counting exercise twice for anyone who did not also walk.
+ *
+ * Kept for stored profiles and for backups written before the split; both
+ * supply the raw string, and an unrecognised one reads as the old default.
+ */
+fun legacyActivityLevel(stored: String?): Pair<TrainingLoad, DailyMovement> = when (stored) {
+    "Sedentary" -> TrainingLoad.None to DailyMovement.Desk
+    "Light" -> TrainingLoad.Occasional to DailyMovement.Light
+    "Active" -> TrainingLoad.Frequent to DailyMovement.Light
+    "VeryActive" -> TrainingLoad.Daily to DailyMovement.OnFeet
+    // "Moderate", and anything unreadable: the old default.
+    else -> TrainingLoad.Regular to DailyMovement.Light
 }
 
 enum class Goal(val displayName: String) {

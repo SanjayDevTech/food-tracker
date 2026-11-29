@@ -1,6 +1,8 @@
 package com.example.foodtracker.ui.screens.onboarding
 
 import com.example.foodtracker.ui.components.detail
+import com.example.foodtracker.ui.components.TrainingMixRow
+import com.example.foodtracker.ui.components.steps
 import com.example.foodtracker.ui.components.title
 import com.example.foodtracker.ui.components.OptionGrid
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -65,7 +67,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.foodtracker.data.ActivityLevel
+import com.example.foodtracker.data.DailyMovement
+import com.example.foodtracker.data.TrainingLoad
 import com.example.foodtracker.data.AiProvider
 import com.example.foodtracker.data.Goal
 import com.example.foodtracker.data.Sex
@@ -295,12 +298,36 @@ private fun AboutYouPage(state: OnboardingUiState, vm: OnboardingViewModel) {
         }
 
         Spacer(Modifier.height(Spacing.xxl))
-        Section("Activity level") {
+        Section("Training") {
             OptionList(
-                options = ActivityLevel.entries,
-                selected = state.profile.activityLevel,
-                onSelect = vm::setActivityLevel,
+                options = TrainingLoad.entries,
+                selected = state.profile.trainingLoad,
+                onSelect = vm::setTrainingLoad,
                 caption = { it.detail },
+                label = { it.title },
+            )
+            Spacer(Modifier.height(Spacing.l))
+            // Sits with the frequency it scales, as in the profile editor. It
+            // belongs in onboarding because it moves calories, not just
+            // protein: skip it and a lifter starts 100 kcal a day high.
+            TrainingMixRow(
+                mix = state.profile.trainingMix,
+                enabled = state.profile.trainingLoad != TrainingLoad.None,
+                onChange = vm::setTrainingMix,
+            )
+        }
+
+        Spacer(Modifier.height(Spacing.xxl))
+        // Two questions, not one. How much someone trains and how much they
+        // move otherwise are independent, and the old single question answered
+        // both at once by assuming the second from the first.
+        Section("The rest of your day") {
+            OptionList(
+                options = DailyMovement.entries,
+                selected = state.profile.dailyMovement,
+                onSelect = vm::setDailyMovement,
+                caption = { it.detail },
+                note = { it.steps },
                 label = { it.title },
             )
         }

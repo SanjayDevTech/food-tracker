@@ -1,6 +1,7 @@
 package com.example.foodtracker.ui.screens.you
 
 import com.example.foodtracker.ui.components.detail
+import com.example.foodtracker.ui.components.steps
 import com.example.foodtracker.ui.components.title
 import com.example.foodtracker.ui.components.OptionGrid
 import com.example.foodtracker.ui.components.OptionList
@@ -28,7 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.foodtracker.data.ActivityLevel
+import com.example.foodtracker.data.DailyMovement
+import com.example.foodtracker.data.TrainingLoad
 import com.example.foodtracker.data.Goal
 import com.example.foodtracker.data.Sex
 import com.example.foodtracker.data.UserProfile
@@ -40,6 +42,7 @@ import com.example.foodtracker.ui.appViewModel
 import com.example.foodtracker.ui.components.BmiBar
 import com.example.foodtracker.ui.components.ExclusiveButtonGroup
 import com.example.foodtracker.ui.components.HapticSlider
+import com.example.foodtracker.ui.components.TrainingMixRow
 import com.example.foodtracker.ui.components.NumberStepper
 import com.example.foodtracker.ui.components.atoms.AppDivider
 import com.example.foodtracker.ui.components.atoms.formatValue
@@ -196,18 +199,39 @@ fun EditProfileScreen(onBack: () -> Unit) {
                         )
                     },
                 ) {
+                    // Two questions about training — how much, then what kind —
+                    // and only then a separate one about the rest of the day.
+                    // The order is the model: the mix multiplies what a session
+                    // is worth, so it belongs beside the frequency it scales,
+                    // not stranded after an unrelated question. Movement is the
+                    // genuinely independent term and sits on its own.
+                    SubLabel("Training")
                     OptionList(
-                        options = ActivityLevel.entries,
-                        selected = draft.activityLevel,
-                        onSelect = { level -> vm.updateDraft { it.copy(activityLevel = level) } },
+                        options = TrainingLoad.entries,
+                        selected = draft.trainingLoad,
+                        onSelect = { load -> vm.updateDraft { it.copy(trainingLoad = load) } },
                         caption = { it.detail },
                         label = { it.title },
                     )
-                    Spacer(Modifier.height(Spacing.xl))
+                    Spacer(Modifier.height(Spacing.l))
                     TrainingMixRow(
                         mix = draft.trainingMix,
-                        enabled = draft.activityLevel != ActivityLevel.Sedentary,
+                        enabled = draft.trainingLoad != TrainingLoad.None,
                         onChange = { v -> vm.updateDraft { it.copy(trainingMix = v) } },
+                    )
+                    Spacer(Modifier.height(Spacing.xl))
+                    // Asked separately on purpose: this is additive and does not
+                    // interact with either training question. Bundling it into
+                    // them is what used to overfeed anyone who trained hard and
+                    // otherwise sat still.
+                    SubLabel("The rest of your day")
+                    OptionList(
+                        options = DailyMovement.entries,
+                        selected = draft.dailyMovement,
+                        onSelect = { move -> vm.updateDraft { it.copy(dailyMovement = move) } },
+                        caption = { it.detail },
+                        note = { it.steps },
+                        label = { it.title },
                     )
                 }
             }
@@ -373,62 +397,15 @@ private fun GoalWeightSlider(
     )
 }
 
-/**
- * Optional resistance-vs-endurance slider.
- *
- * Only [com.example.foodtracker.domain.GoalCalculator.proteinPerKg] reads it,
- * and only to split the activity bump, so leaving it alone is a real choice
- * rather than an unanswered question: null sits at the midpoint and yields the
- * same targets as before the slider existed. Disabled at Sedentary, where
- * there is no training to characterise and dragging would change nothing.
- */
+/** Heading for one of the two questions inside the Activity section. */
 @Composable
-private fun TrainingMixRow(
-    mix: Double?,
-    enabled: Boolean,
-    onChange: (Double) -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val muted = scheme.onSurfaceVariant
-    Column {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Training type",
-                style = AppText.body,
-                color = scheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                if (enabled) trainingMixLabel(mix) else "Not training",
-                style = AppText.label,
-                color = if (enabled) scheme.primary else muted,
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Gym", style = AppText.bodyS, color = muted)
-            HapticSlider(
-                value = (mix ?: UserProfile.TRAINING_MIX_BALANCED).toFloat(),
-                onValueChange = { onChange(it.toDouble().coerceIn(0.0, 1.0)) },
-                valueRange = 0f..1f,
-                // Four intervals: gym only / mostly gym / both / mostly
-                // running / running only. Matches [trainingMixLabel].
-                steps = 3,
-                granularity = 0.25f,
-                enabled = enabled,
-                modifier = Modifier.weight(1f).padding(horizontal = Spacing.s),
-            )
-            Text("Running", style = AppText.bodyS, color = muted)
-        }
-        Text(
-            if (enabled) {
-                "Optional. Lifting raises your protein target more than cardio does."
-            } else {
-                "Pick an activity level above Sedentary to set this."
-            },
-            style = AppText.bodyS,
-            color = muted,
-        )
-    }
+private fun SubLabel(text: String) {
+    Text(
+        text,
+        style = AppText.label,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = Spacing.s),
+    )
 }
 
 /**

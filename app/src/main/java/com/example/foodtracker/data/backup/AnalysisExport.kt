@@ -62,7 +62,12 @@ data class AnalysisProfile(
     val heightCm: Int,
     val weightKg: Double,
     val goal: String,
-    val activityLevel: String,
+    /** How much they train, and how much they move otherwise — see
+     *  [com.example.foodtracker.data.TrainingLoad]. Two fields rather than one
+     *  because an LLM reading "moderately active" cannot tell a daily lifter
+     *  with a desk job from a postal worker who never trains. */
+    val trainingLoad: String,
+    val dailyMovement: String,
     val goalWeightKg: Double? = null,
 )
 

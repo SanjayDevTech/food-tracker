@@ -9,7 +9,10 @@ data class UserProfile(
     val sex: Sex = Sex.Male,
     val heightCm: Int = 170,
     val weightKg: Double = 65.0,
-    val activityLevel: ActivityLevel = ActivityLevel.Moderate,
+    /** How much someone trains. Drives protein, and the exercise half of TDEE. */
+    val trainingLoad: TrainingLoad = TrainingLoad.Regular,
+    /** How much someone moves otherwise. Drives the other half, and nothing else. */
+    val dailyMovement: DailyMovement = DailyMovement.Light,
     val goal: Goal = Goal.Maintain,
     val weightChangeRate: WeightChangeRate = WeightChangeRate.Standard,
     /**
@@ -20,11 +23,22 @@ data class UserProfile(
      */
     val goalWeightKg: Double? = null,
     /**
-     * Where training sits between resistance work and endurance work:
-     * `0.0` = all gym, `1.0` = all running, `0.5` = both in equal measure.
+     * What share of training time is endurance work rather than resistance
+     * work: `0.0` = all lifting, `1.0` = all cardio, `0.5` = an even split.
      *
-     * Optional. [activityLevel] already says *how much* someone trains; this
-     * says *what kind*, which is what protein requirements actually turn on.
+     * The ends are named for the *kind* of work, not the place it happens.
+     * That distinction is the whole point: someone who spends half their gym
+     * hour on a treadmill is at the midpoint, not at the lifting end, and
+     * labelling the pole "Gym" invited exactly that mistake.
+     *
+     * Circuit and CrossFit-style training is the case this axis cannot
+     * represent — resistance work by modality, cardio by what it costs. The
+     * midpoint is the honest answer there rather than either end.
+     *
+     * Optional. [trainingLoad] already says *how much* someone trains; this
+     * says *what kind*. It matters twice over: protein requirements turn on it
+     * directly, and an hour of running costs well over twice what an hour of
+     * lifting does, so it sets the calorie value of a session too.
      * Null means the question was never answered and is read as
      * [TRAINING_MIX_BALANCED], so skipping it leaves every target exactly as
      * it was before the field existed.
@@ -44,9 +58,9 @@ data class UserProfile(
  */
 fun trainingMixLabel(mix: Double?): String =
     when (mix ?: UserProfile.TRAINING_MIX_BALANCED) {
-        in 0.0..0.125 -> "Gym only"
-        in 0.125..0.375 -> "Mostly gym"
-        in 0.375..0.625 -> "Both equally"
-        in 0.625..0.875 -> "Mostly running"
-        else -> "Running only"
+        in 0.0..0.125 -> "Lifting only"
+        in 0.125..0.375 -> "Mostly lifting"
+        in 0.375..0.625 -> "Even mix"
+        in 0.625..0.875 -> "Mostly cardio"
+        else -> "Cardio only"
     }

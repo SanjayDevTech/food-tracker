@@ -3,7 +3,8 @@ package com.example.foodtracker.ui.screens.onboarding
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.foodtracker.data.ActivityLevel
+import com.example.foodtracker.data.DailyMovement
+import com.example.foodtracker.data.TrainingLoad
 import com.example.foodtracker.data.AiModel
 import com.example.foodtracker.data.AiProvider
 import com.example.foodtracker.data.Goal
@@ -64,7 +65,11 @@ class OnboardingViewModel(
     fun setSex(sex: Sex) = mutate { it.copy(sex = sex) }
     fun setHeight(cm: Int) = mutate { it.copy(heightCm = cm.coerceIn(100, 230)) }
     fun setWeight(kg: Double) = mutate { it.copy(weightKg = kg.coerceIn(30.0, 250.0)) }
-    fun setActivityLevel(level: ActivityLevel) = mutate { it.copy(activityLevel = level) }
+    fun setTrainingLoad(load: TrainingLoad) = mutate { it.copy(trainingLoad = load) }
+
+    fun setDailyMovement(move: DailyMovement) = mutate { it.copy(dailyMovement = move) }
+
+    fun setTrainingMix(mix: Double) = mutate { it.copy(trainingMix = mix) }
     fun setGoal(goal: Goal) = mutate { p ->
         // Clear the goal weight when switching to Maintain so we don't carry
         // a stale target around; default it to a sensible nudge when entering

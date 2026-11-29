@@ -40,7 +40,10 @@ private object Keys {
     val SEX = stringPreferencesKey("sex")
     val HEIGHT = intPreferencesKey("height_cm")
     val WEIGHT = doublePreferencesKey("weight_kg")
-    val ACTIVITY = stringPreferencesKey("activity_level")
+    val TRAINING_LOAD = stringPreferencesKey("training_load")
+    val DAILY_MOVEMENT = stringPreferencesKey("daily_movement")
+    /** The pre-split single dial. Read once, then dropped on the next save. */
+    val LEGACY_ACTIVITY = stringPreferencesKey("activity_level")
     val GOAL = stringPreferencesKey("goal")
     val WEIGHT_CHANGE_RATE = stringPreferencesKey("weight_change_rate")
     val GOAL_WEIGHT = doublePreferencesKey("goal_weight_kg")
@@ -108,7 +111,16 @@ class ProfileStore(
             sex = Sex.fromName(p[Keys.SEX] ?: Sex.Male.name),
             heightCm = p[Keys.HEIGHT] ?: 170,
             weightKg = p[Keys.WEIGHT] ?: 65.0,
-            activityLevel = ActivityLevel.fromName(p[Keys.ACTIVITY] ?: ActivityLevel.Moderate.name),
+            // A profile written before the activity dial was split carries only
+            // the old key; `legacyActivityLevel` turns it into the pair. New
+            // keys win when present, so the fallback stops applying the moment
+            // the profile is saved again.
+            trainingLoad = p[Keys.TRAINING_LOAD]
+                ?.let { TrainingLoad.fromName(it) }
+                ?: legacyActivityLevel(p[Keys.LEGACY_ACTIVITY]).first,
+            dailyMovement = p[Keys.DAILY_MOVEMENT]
+                ?.let { DailyMovement.fromName(it) }
+                ?: legacyActivityLevel(p[Keys.LEGACY_ACTIVITY]).second,
             goal = Goal.fromName(p[Keys.GOAL] ?: Goal.Maintain.name),
             weightChangeRate = WeightChangeRate.fromName(p[Keys.WEIGHT_CHANGE_RATE]),
             goalWeightKg = p[Keys.GOAL_WEIGHT],
@@ -181,7 +193,9 @@ class ProfileStore(
             p[Keys.SEX] = profile.sex.name
             p[Keys.HEIGHT] = profile.heightCm
             p[Keys.WEIGHT] = profile.weightKg
-            p[Keys.ACTIVITY] = profile.activityLevel.name
+            p[Keys.TRAINING_LOAD] = profile.trainingLoad.name
+            p[Keys.DAILY_MOVEMENT] = profile.dailyMovement.name
+            p.remove(Keys.LEGACY_ACTIVITY)
             p[Keys.GOAL] = profile.goal.name
             p[Keys.WEIGHT_CHANGE_RATE] = profile.weightChangeRate.name
             val goalWeight = profile.goalWeightKg

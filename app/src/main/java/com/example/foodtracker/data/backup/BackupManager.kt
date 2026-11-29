@@ -194,7 +194,8 @@ class BackupManager(
                 heightCm = profile.heightCm,
                 weightKg = round2(profile.weightKg),
                 goal = profile.goal.name,
-                activityLevel = profile.activityLevel.name,
+                trainingLoad = profile.trainingLoad.name,
+                dailyMovement = profile.dailyMovement.name,
                 goalWeightKg = profile.goalWeightKg?.let(::round2),
             ),
             dailyGoals = AllNutrientFields

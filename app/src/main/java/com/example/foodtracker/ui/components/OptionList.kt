@@ -59,6 +59,8 @@ fun <T> OptionList(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     caption: (T) -> String? = { null },
+    /** Dimmer third line under [caption] — a reference figure, not part of the choice. */
+    note: (T) -> String? = { null },
     label: (T) -> String,
 ) {
     val haptics = rememberAppHaptics()
@@ -67,6 +69,7 @@ fun <T> OptionList(
             OptionRow(
                 label = label(option),
                 caption = caption(option),
+                note = note(option),
                 selected = option == selected,
                 onClick = {
                     if (option != selected) {
@@ -132,6 +135,14 @@ fun OptionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     caption: String? = null,
+    /**
+     * An optional third line, dimmer and smaller than [caption]. For a figure
+     * that helps someone place themselves on the scale without being part of
+     * what they are choosing — approximate step counts against a movement
+     * level, say. Never put anything load-bearing here: it is styled to be
+     * skimmed past.
+     */
+    note: String? = null,
     alignTop: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -153,6 +164,14 @@ fun OptionRow(
             Text(label, style = AppText.titleM, color = scheme.onSurface)
             if (caption != null) {
                 Text(caption, style = AppText.bodyS, color = scheme.onSurfaceVariant)
+            }
+            if (note != null) {
+                Text(
+                    note,
+                    style = AppText.eyebrow,
+                    color = scheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
         }
         Spacer(Modifier.width(Spacing.m))

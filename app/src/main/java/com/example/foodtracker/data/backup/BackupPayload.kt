@@ -1,11 +1,13 @@
 package com.example.foodtracker.data.backup
 
-import com.example.foodtracker.data.ActivityLevel
+import com.example.foodtracker.data.DailyMovement
 import com.example.foodtracker.data.Goal
+import com.example.foodtracker.data.TrainingLoad
 import com.example.foodtracker.data.ServingVariant
 import com.example.foodtracker.data.Sex
 import com.example.foodtracker.data.UserProfile
 import com.example.foodtracker.data.WeightChangeRate
+import com.example.foodtracker.data.legacyActivityLevel
 import com.example.foodtracker.data.db.FoodEntity
 import com.example.foodtracker.data.db.FoodLogEntity
 import com.example.foodtracker.data.db.PlanItemEntity
@@ -56,7 +58,14 @@ data class ProfileSnapshot(
     val sex: String = Sex.Male.name,
     val heightCm: Int = 170,
     val weightKg: Double = 65.0,
-    val activityLevel: String = ActivityLevel.Moderate.name,
+    /**
+     * Legacy: the single pre-split activity dial. Still written, because an
+     * older build reading a new export would otherwise fall back to a default
+     * rather than to something close to the truth, and still read, because old
+     * exports carry nothing else. Superseded by [trainingLoad] /
+     * [dailyMovement] whenever those are present.
+     */
+    val activityLevel: String = LEGACY_ACTIVITY_LEVEL,
     val goal: String = Goal.Maintain.name,
     val weightChangeRate: String = WeightChangeRate.Standard.name,
     val hapticsEnabled: Boolean = true,
@@ -70,6 +79,9 @@ data class ProfileSnapshot(
     val goalWeightKg: Double? = null,
     /** Added after SCHEMA_VERSION 2. Defaulted, so older payloads still load. */
     val trainingMix: Double? = null,
+    /** Added after SCHEMA_VERSION 2, when the activity dial was split in two. */
+    val trainingLoad: String? = null,
+    val dailyMovement: String? = null,
 ) {
     fun toUserProfile() = UserProfile(
         name = name,
@@ -77,7 +89,10 @@ data class ProfileSnapshot(
         sex = Sex.fromName(sex),
         heightCm = heightCm,
         weightKg = weightKg,
-        activityLevel = ActivityLevel.fromName(activityLevel),
+        trainingLoad = trainingLoad?.let { TrainingLoad.fromName(it) }
+            ?: legacyActivityLevel(activityLevel).first,
+        dailyMovement = dailyMovement?.let { DailyMovement.fromName(it) }
+            ?: legacyActivityLevel(activityLevel).second,
         goal = Goal.fromName(goal),
         weightChangeRate = WeightChangeRate.fromName(weightChangeRate),
         goalWeightKg = goalWeightKg,
@@ -88,13 +103,32 @@ data class ProfileSnapshot(
         /** Kept for the dead [themeMode] field — see its docstring. */
         const val LEGACY_THEME_MODE = "System"
 
+        /** What the old dial's default was called. See [activityLevel]. */
+        const val LEGACY_ACTIVITY_LEVEL = "Moderate"
+
+        /**
+         * The old dial's nearest option to a given [TrainingLoad], so an export
+         * stays meaningful to a build that predates the split. Lossy by
+         * definition — the old dial could not express movement separately,
+         * which is the whole reason it was replaced.
+         */
+        private fun legacyActivityLevelName(load: TrainingLoad): String = when (load) {
+            TrainingLoad.None -> "Sedentary"
+            TrainingLoad.Occasional -> "Light"
+            TrainingLoad.Regular -> "Moderate"
+            TrainingLoad.Frequent -> "Active"
+            TrainingLoad.Daily -> "VeryActive"
+        }
+
         fun from(profile: UserProfile, haptics: Boolean) = ProfileSnapshot(
             name = profile.name,
             ageYears = profile.ageYears,
             sex = profile.sex.name,
             heightCm = profile.heightCm,
             weightKg = profile.weightKg,
-            activityLevel = profile.activityLevel.name,
+            activityLevel = legacyActivityLevelName(profile.trainingLoad),
+            trainingLoad = profile.trainingLoad.name,
+            dailyMovement = profile.dailyMovement.name,
             goal = profile.goal.name,
             weightChangeRate = profile.weightChangeRate.name,
             hapticsEnabled = haptics,
