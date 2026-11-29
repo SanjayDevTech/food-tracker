@@ -22,9 +22,8 @@ import com.example.foodtracker.ui.theme.Spacing
  * [com.example.foodtracker.domain.GoalCalculator]: it sets what one session is
  * worth in calories, and it splits the protein bump by kind of training. The
  * calorie half is the bigger one — at five or six sessions a week the two ends
- * of this slider are 200 kcal a day apart, wider than a whole step on the
- * daily-movement list — which is why it is asked during onboarding and not
- * only in the profile editor. Leaving it alone is still a real choice: null
+ * of this slider are about 125 kcal a day apart — which is why it is asked
+ * during onboarding and not only in the profile editor. Leaving it alone is still a real choice: null
  * sits at the midpoint.
  *
  * Belongs directly under the training-frequency question wherever it appears.

@@ -1,6 +1,7 @@
 package com.example.foodtracker.ui.screens.onboarding
 
 import com.example.foodtracker.ui.components.detail
+import com.example.foodtracker.ui.components.TRAINING_LENGTH_HINT
 import com.example.foodtracker.ui.components.TrainingMixRow
 import com.example.foodtracker.ui.components.steps
 import com.example.foodtracker.ui.components.title
@@ -305,6 +306,12 @@ private fun AboutYouPage(state: OnboardingUiState, vm: OnboardingViewModel) {
                 onSelect = vm::setTrainingLoad,
                 caption = { it.detail },
                 label = { it.title },
+            )
+            Spacer(Modifier.height(Spacing.s))
+            Text(
+                TRAINING_LENGTH_HINT,
+                style = AppText.bodyS,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(Spacing.l))
             // Sits with the frequency it scales, as in the profile editor. It

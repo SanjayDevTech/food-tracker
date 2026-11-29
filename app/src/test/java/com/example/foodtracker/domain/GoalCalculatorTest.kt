@@ -72,7 +72,7 @@ class GoalCalculatorTest {
         assertTrue(GoalCalculator.tdee(walksOnly) > GoalCalculator.tdee(trainsOnly))
     }
 
-    /** An hour of running is worth more than twice an hour of lifting. */
+    /** A cardio session is worth getting on for twice a lifting one. */
     @Test
     fun `training mix changes what a session is worth`() {
         val gym = GoalCalculator.tdee(profile(load = TrainingLoad.Frequent, mix = 0.0))
@@ -83,7 +83,26 @@ class GoalCalculatorTest {
         assertEquals("unset reads as the midpoint", bothEqually, GoalCalculator.tdee(profile(load = TrainingLoad.Frequent)), 0.01)
         val gymBump = gym - GoalCalculator.tdee(profile(load = TrainingLoad.None))
         val runBump = run - GoalCalculator.tdee(profile(load = TrainingLoad.None))
-        assertTrue("running should cost more than twice lifting", runBump > gymBump * 2)
+        // Pinned to the documented session costs — 0.22 for a typical cardio
+        // session against 0.12 for a lifting one. Deliberately tight: moving
+        // either constant should require coming back here and meaning it.
+        assertEquals(0.22 / 0.12, runBump / gymBump, 0.01)
+    }
+
+    /**
+     * The cardio end prices a *typical* session, not a full hour of running.
+     *
+     * It used to be 0.28 — an hour at 8-9 METs — while the tier labels only
+     * ever said "sessions". A 30-minute runner was charged for 60 minutes:
+     * 175 kcal a day too much at five or six a week, 255 at daily, and always
+     * in the direction that quietly feeds someone.
+     */
+    @Test
+    fun `cardio is priced as a typical session, not a full hour of running`() {
+        val runner = profile(load = TrainingLoad.Frequent, movement = DailyMovement.Desk, mix = 1.0)
+        assertEquals(1.4229, GoalCalculator.activityMultiplier(runner), 0.001)
+        // What the old hour-priced pole would have given.
+        assertTrue(GoalCalculator.tdee(runner) < 1673.75 * 1.47 - 50)
     }
 
     /** The scale still spans what it used to; you just reach the ends honestly. */

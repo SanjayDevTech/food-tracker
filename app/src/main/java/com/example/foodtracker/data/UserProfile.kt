@@ -37,8 +37,8 @@ data class UserProfile(
      *
      * Optional. [trainingLoad] already says *how much* someone trains; this
      * says *what kind*. It matters twice over: protein requirements turn on it
-     * directly, and an hour of running costs well over twice what an hour of
-     * lifting does, so it sets the calorie value of a session too.
+     * directly, and a typical cardio session costs getting on for twice what a
+     * typical lifting one does, so it sets the calorie value of a session too.
      * Null means the question was never answered and is read as
      * [TRAINING_MIX_BALANCED], so skipping it leaves every target exactly as
      * it was before the field existed.

@@ -97,11 +97,14 @@ enum class Sex(val displayName: String) {
  * still was overfed by it - about 400 kcal a day at the middle setting - and
  * had no way to say so. Splitting the dial is the fix.
  *
- * [sessionEquivalents] is how many hour-long sessions a week the tier stands
- * for. The top one is above seven on purpose: people who train every day also
- * tend to train longer, and that is cheaper to model here than asking for a
- * duration nobody wants to maintain. [proteinBump] is the g/kg this tier adds
- * to the goal baseline - see [com.example.foodtracker.domain.GoalCalculator.proteinPerKg].
+ * [sessionEquivalents] is how many *typical* sessions a week the tier stands
+ * for, with what a typical session costs left to
+ * [com.example.foodtracker.domain.GoalCalculator] - it differs by a factor of
+ * two between lifting and cardio, so there is no one number to put here. The
+ * top tier is above seven on purpose: people who train every day also tend to
+ * train longer, and that is cheaper to model than asking for a duration nobody
+ * wants to maintain. [proteinBump] is the g/kg this tier adds to the goal
+ * baseline - see [com.example.foodtracker.domain.GoalCalculator.proteinPerKg].
  */
 enum class TrainingLoad(
     val displayName: String,

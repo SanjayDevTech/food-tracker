@@ -42,6 +42,7 @@ import com.example.foodtracker.ui.appViewModel
 import com.example.foodtracker.ui.components.BmiBar
 import com.example.foodtracker.ui.components.ExclusiveButtonGroup
 import com.example.foodtracker.ui.components.HapticSlider
+import com.example.foodtracker.ui.components.TRAINING_LENGTH_HINT
 import com.example.foodtracker.ui.components.TrainingMixRow
 import com.example.foodtracker.ui.components.NumberStepper
 import com.example.foodtracker.ui.components.atoms.AppDivider
@@ -212,6 +213,12 @@ fun EditProfileScreen(onBack: () -> Unit) {
                         onSelect = { load -> vm.updateDraft { it.copy(trainingLoad = load) } },
                         caption = { it.detail },
                         label = { it.title },
+                    )
+                    Spacer(Modifier.height(Spacing.s))
+                    Text(
+                        TRAINING_LENGTH_HINT,
+                        style = AppText.bodyS,
+                        color = scheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(Spacing.l))
                     TrainingMixRow(

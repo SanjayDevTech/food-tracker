@@ -28,8 +28,8 @@ object GoalCalculator {
     }
 
     /**
-     * What one hour-long training session costs, as a fraction of a day's BMR,
-     * net of the BMR that hour would have cost anyway.
+     * What one typical training session costs, as a fraction of a day's BMR,
+     * net of the BMR that time would have cost anyway.
      *
      * Lifting and cardio are nowhere near equivalent, and the gap is the whole
      * reason this is a function rather than a constant. The Compendium of
@@ -37,18 +37,28 @@ object GoalCalculator {
      * about 3.5 METs: an hour costs a 70 kg person around 245 kcal gross, but
      * ~70 of those are the BMR they would have burned sitting in a chair, so
      * the session is worth about 175 kcal net - call it 0.11 of a day's BMR,
-     * and 0.12 with the modest afterburn. Running sits near 9 METs and is worth
-     * more than twice that even over a shorter session.
+     * and 0.12 with the modest afterburn.
+     *
+     * Each end prices a *typical session of that kind*, which is the only
+     * footing on which the two are comparable. An hour of each is not: gym
+     * sessions really do run about an hour, cardio sessions usually do not, and
+     * pricing both by the hour charged a 30-minute runner for 60 minutes of
+     * running. At 8-9 METs that error ran to 175 kcal a day at five or six
+     * sessions a week and 255 at daily - and it only ever ran one way, since
+     * almost nobody runs two hours six times a week. Overstating TDEE is the
+     * failure that quietly feeds people, which is the whole thing
+     * [com.example.foodtracker.data.TrainingLoad] exists to stop doing.
+     *
+     * So the cardio end is 0.22: around 45 minutes at 8 METs, a committed but
+     * ordinary session, rather than 0.28 for a full hour of running. Someone
+     * whose sessions are much longer or shorter than typical should say so by
+     * moving a frequency tier, not by dragging this slider - the slider is
+     * about what kind of work it is.
      *
      * [UserProfile.trainingMix] already asks which of the two someone does, for
      * protein. It belongs here too, and an unset mix sits at the midpoint.
-     *
-     * Note this prices a notional *hour* of each, matching
-     * [com.example.foodtracker.data.TrainingLoad.sessionEquivalents]. Someone
-     * whose cardio is a half-hour jog should say so with a lower frequency
-     * tier rather than by dragging this slider back towards lifting.
      */
-    private fun sessionCost(mix: Double): Double = 0.12 + (0.16 * mix)
+    private fun sessionCost(mix: Double): Double = 0.12 + (0.10 * mix)
 
     /**
      * The TDEE multiplier: non-exercise movement, plus what the training on top
