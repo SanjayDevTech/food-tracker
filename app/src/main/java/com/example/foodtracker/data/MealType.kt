@@ -53,24 +53,6 @@ enum class FoodCategory(val displayName: String) {
     }
 }
 
-enum class ActivityType(val displayName: String, val metValue: Double) {
-    Walking("Walking", 3.5),
-    BriskWalking("Brisk Walking", 4.5),
-    Running("Running", 9.8),
-    Cycling("Cycling", 7.5),
-    Swimming("Swimming", 8.0),
-    Yoga("Yoga", 3.0),
-    WeightTraining("Weight Training", 5.0),
-    HIIT("HIIT", 9.0),
-    Dancing("Dancing", 5.0),
-    Cardio("Cardio", 7.0),
-    Other("Other", 4.0);
-
-    companion object {
-        fun fromName(name: String): ActivityType = entries.firstOrNull { it.name == name } ?: Other
-    }
-}
-
 enum class Sex(val displayName: String) {
     Male("Male"), Female("Female");
 
