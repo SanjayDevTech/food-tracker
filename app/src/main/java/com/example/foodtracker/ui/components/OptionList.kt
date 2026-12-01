@@ -50,7 +50,15 @@ import com.example.foodtracker.ui.theme.Spacing
  * One-of-N as a stack of full-width rows — for choices whose labels are too
  * long for a segmented control ("Maintain weight", "Last 3 months"). Each row
  * is a soft pill; the chosen one gets an ink outline and a check, no radio
- * circles. Re-tapping the chosen row does nothing.
+ * circles.
+ *
+ * Re-tapping the chosen row does nothing, which is right for a plain choice:
+ * it is already chosen, and firing [onSelect] again would be a way to
+ * re-trigger whatever the caller does on change by fidgeting. [onReselect] is
+ * the exception, for a row that stands for something further in — "Custom
+ * range" opens a date picker, and without this there is no way back to that
+ * picker once the row is selected, short of picking a different row and
+ * returning. Left null, nothing changes.
  */
 @Composable
 fun <T> OptionList(
@@ -61,6 +69,8 @@ fun <T> OptionList(
     caption: (T) -> String? = { null },
     /** Dimmer third line under [caption] — a reference figure, not part of the choice. */
     note: (T) -> String? = { null },
+    /** Tapping the already-chosen row. Null (the default) means it does nothing. */
+    onReselect: ((T) -> Unit)? = null,
     label: (T) -> String,
 ) {
     val haptics = rememberAppHaptics()
@@ -75,6 +85,11 @@ fun <T> OptionList(
                     if (option != selected) {
                         haptics.light()
                         onSelect(option)
+                    } else {
+                        onReselect?.let {
+                            haptics.light()
+                            it(option)
+                        }
                     }
                 },
             )
