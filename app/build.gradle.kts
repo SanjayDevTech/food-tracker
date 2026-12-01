@@ -31,8 +31,8 @@ android {
         applicationId = "com.example.foodtracker"
         minSdk = 31
         targetSdk = 37
-        versionCode = 17
-        versionName = "2.9"
+        versionCode = 18
+        versionName = "2.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
