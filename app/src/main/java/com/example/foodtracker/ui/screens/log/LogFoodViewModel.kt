@@ -36,9 +36,12 @@ import kotlinx.coroutines.launch
  * Which set of foods the picker is showing. The tab picks the set; the search
  * field narrows it.
  *
- * Favourites covers what "recent/often" used to: the foods you come back to.
+ * [Recent] is what you have actually logged, newest first — the tab that
+ * answers the question the picker is usually open for. Favourites is the
+ * standing list you curate yourself, for the staples you want to hand even
+ * when you have not eaten them lately.
  */
-enum class LogTab { Favourites, All, Custom }
+enum class LogTab { Recent, Favourites, All, Custom }
 
 /** Sub-filter inside the Custom tab — choose between active and soft-deleted rows. */
 enum class CustomFilter { Visible, Hidden }
@@ -48,6 +51,7 @@ enum class OnlineSearchPhase { Idle, Loading, Empty, Error }
 data class LogUiState(
     val query: String = "",
     val tab: LogTab = LogTab.All,
+    val recent: List<FoodEntity> = emptyList(),
     val favourites: List<FoodEntity> = emptyList(),
     val all: List<FoodEntity> = emptyList(),
     val customVisible: List<FoodEntity> = emptyList(),
@@ -86,6 +90,7 @@ data class LogUiState(
     /** The list the active tab is showing, so the screen does not re-derive it. */
     val visibleList: List<FoodEntity>
         get() = when (tab) {
+            LogTab.Recent -> recent
             LogTab.Favourites -> favourites
             LogTab.All -> all
             LogTab.Custom -> if (customFilter == CustomFilter.Hidden) customHidden else customVisible
@@ -138,9 +143,15 @@ class LogFoodViewModel(
     private val _tab = MutableStateFlow(LogTab.All)
 
     /**
-     * Where the picker opened, decided once: Favourites when there are at
-     * least [FAVS_TO_LAND] of them, otherwise All. Null until decided. The
-     * screen focuses the search field when this is All.
+     * Where the picker opened, decided once: Recent if you have logged
+     * anything, else Favourites when there are at least [FAVS_TO_LAND] of
+     * them, else All. Null until decided. The screen focuses the search field
+     * when this is All.
+     *
+     * Recent leads because it is right most of the time for nothing: people
+     * eat the same things, so the food being logged is usually one of the last
+     * thirty. Favourites only beats it for a staple you have not eaten in a
+     * while, which is the rarer case and still one tab away.
      */
     val landing = MutableStateFlow<LogTab?>(null)
     private val _customFilter = MutableStateFlow(CustomFilter.Visible)
@@ -178,21 +189,23 @@ class LogFoodViewModel(
     private val pagesFlow = combine(allPageFlow, repository.observeVisibleFoodCount()) { a, total ->
         Pages(all = a.first, total = total, moreAll = a.second)
     }.flowOn(Dispatchers.Default)
+    private val recentFlow = repository.observeRecentFoods()
     private val favouritesFlow = repository.observeFavouriteFoods()
     private val customVisibleFlow = repository.observeCustomVisibleFoods()
     private val customHiddenFlow = repository.observeCustomHiddenFoods()
 
 
     private data class Lists(
+        val recent: List<FoodEntity>,
         val favourites: List<FoodEntity>,
         val customVisible: List<FoodEntity>,
         val customHidden: List<FoodEntity>,
     )
 
     private val listsFlow = combine(
-        favouritesFlow, customVisibleFlow, customHiddenFlow,
-    ) { favourites, customVisible, customHidden ->
-        Lists(favourites, customVisible, customHidden)
+        recentFlow, favouritesFlow, customVisibleFlow, customHiddenFlow,
+    ) { recent, favourites, customVisible, customHidden ->
+        Lists(recent, favourites, customVisible, customHidden)
     }
 
     private data class Selection(
@@ -262,6 +275,7 @@ class LogFoodViewModel(
         LogUiState(
             query = head.query,
             tab = head.tab,
+            recent = lists.recent.matching(head.query),
             favourites = lists.favourites.matching(head.query),
             all = pages.all,
             customVisible = lists.customVisible.matching(head.query),
@@ -378,8 +392,7 @@ class LogFoodViewModel(
 
     init {
         viewModelScope.launch {
-            val favs = favouritesFlow.first()
-            val land = if (favs.size >= FAVS_TO_LAND) LogTab.Favourites else LogTab.All
+            val land = landingTab(recentFlow.first().size, favouritesFlow.first().size)
             // Only if the user has not already picked a tab or started typing.
             if (autoAllArmed && _query.value.isBlank()) _tab.value = land
             landing.value = _tab.value
@@ -500,6 +513,25 @@ class LogFoodViewModel(
 
 /** Fewer favourites than this and the picker opens on All, ready to type. */
 private const val FAVS_TO_LAND = 5
+
+/**
+ * Which tab the picker opens on, given what the user has.
+ *
+ * Recent first: people eat the same things, so the food being logged is
+ * usually among the last thirty, and that tab costs nothing to be wrong about
+ * — the others are one tap away. Favourites next, but only once there are
+ * enough of them to be worth landing on; below that it is a nearly empty
+ * screen where a search would have been faster. All is the floor, and the
+ * screen focuses the search field when it lands there.
+ *
+ * A pure function because it is the one rule here with an order and a
+ * threshold, and both are easy to get subtly wrong where nothing can see it.
+ */
+internal fun landingTab(recentCount: Int, favouriteCount: Int): LogTab = when {
+    recentCount > 0 -> LogTab.Recent
+    favouriteCount >= FAVS_TO_LAND -> LogTab.Favourites
+    else -> LogTab.All
+}
 
 /** Foods per page on the All tab: about three screens of the 2-column grid. */
 private const val PAGE = 40

@@ -72,6 +72,33 @@ interface FoodDao {
     @Query("SELECT * FROM foods WHERE is_favourite = 1 AND is_hidden = 0 ORDER BY name COLLATE NOCASE ASC")
     fun observeFavourites(): Flow<List<FoodEntity>>
 
+    /**
+     * Foods you have actually logged, most recent first.
+     *
+     * Derived from the log rather than from a column on the food, because the
+     * log already knows and a column would be a second copy of the same fact
+     * that can drift — delete yesterday's entry and a `last_logged` column
+     * still says you ate it.
+     *
+     * Grouped by food, dated by the latest entry: eating the same dal three
+     * days running is one row, not three. Hidden foods drop out, since a food
+     * the user soft-deleted is not one to offer back to them.
+     */
+    @Query(
+        """
+        SELECT f.* FROM foods f
+        JOIN (
+            SELECT food_id, MAX(logged_at_millis) AS last_logged
+            FROM food_log
+            GROUP BY food_id
+        ) r ON r.food_id = f.id
+        WHERE f.is_hidden = 0
+        ORDER BY r.last_logged DESC
+        LIMIT :limit
+        """
+    )
+    fun observeRecent(limit: Int): Flow<List<FoodEntity>>
+
     /** Foods the user added by hand or saved from a barcode scan, still active. */
     @Query("SELECT * FROM foods WHERE is_custom = 1 AND is_hidden = 0 ORDER BY name COLLATE NOCASE ASC")
     fun observeCustomVisible(): Flow<List<FoodEntity>>

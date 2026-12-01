@@ -17,7 +17,7 @@ import com.composables.icons.lucide.EyeOff
 import com.composables.icons.lucide.Package
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.RotateCcw
-import com.composables.icons.lucide.Sparkles
+import com.composables.icons.lucide.History
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.FlaskConical
 import com.composables.icons.lucide.Lucide
@@ -493,8 +493,9 @@ fun LogFoodScreen(
     }
 }
 
-/** Short enough to fit three across a 412dp screen without wrapping. */
+/** Short enough to fit four across a 412dp screen without wrapping. */
 private fun LogTab.label(): String = when (this) {
+    LogTab.Recent -> "Recent"
     LogTab.Favourites -> "Favs"
     LogTab.All -> "All"
     LogTab.Custom -> "Custom"
@@ -712,6 +713,11 @@ private fun EmptyTabHint(
             icon = Lucide.Package
             title = "No custom foods yet"
             message = "Use the row above to add one."
+        }
+        tab == LogTab.Recent -> {
+            icon = Lucide.History
+            title = "Nothing logged yet"
+            message = "Foods you log turn up here, newest first."
         }
         tab == LogTab.Favourites -> {
             icon = Lucide.Star

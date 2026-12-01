@@ -76,6 +76,10 @@ class FoodRepository(
     fun observeVisibleFoodCount(): Flow<Int> = foodDao.observeVisibleCount()
     fun searchFoods(query: String): Flow<List<FoodEntity>> = foodDao.search(query)
     fun observeFavouriteFoods(): Flow<List<FoodEntity>> = foodDao.observeFavourites()
+
+    /** Foods logged before, most recent first — the picker's landing tab. */
+    fun observeRecentFoods(limit: Int = RECENT_FOODS): Flow<List<FoodEntity>> =
+        foodDao.observeRecent(limit)
     suspend fun upsertFood(food: FoodEntity): Long = foodDao.upsert(food)
 
     /**
@@ -484,3 +488,12 @@ class FoodRepository(
     suspend fun upsertWeight(entry: WeightLogEntity): Long = weightLogDao.upsert(entry)
     suspend fun deleteWeight(id: Long) = weightLogDao.delete(id)
 }
+
+/**
+ * How many recently-logged foods the picker keeps.
+ *
+ * Three screens of the two-column grid. Past that the list stops being "what
+ * I eat" and becomes a second, worse copy of the catalogue — and anything
+ * that far back is quicker to find by typing its name.
+ */
+private const val RECENT_FOODS = 30
