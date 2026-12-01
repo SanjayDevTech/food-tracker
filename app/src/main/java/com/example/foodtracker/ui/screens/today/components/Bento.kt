@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -420,6 +421,7 @@ fun RhythmHeatmap(
     onDayClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val tapDay by rememberUpdatedState(onDayClick)
     val scheme = MaterialTheme.colorScheme
     val today = DateUtil.todayEpochDay()
     val logged = kcal.count { it > 0 }
@@ -480,12 +482,17 @@ fun RhythmHeatmap(
                     .weight(1f)
                     .height(HeatHeight)
                     .semantics { contentDescription = "$logged days logged in the last $HEAT_WEEKS weeks, $onTarget on target" }
-                    .pointerInput(start) {
+                    // Same shape as CalorieHero's week bars, which did go
+                    // stale: a captured callback outlives the keys. Nothing
+                    // here moves today — the grid's origin is fixed and the
+                    // handler closes only over the ViewModel — so this is
+                    // shutting the trap, not fixing a break.
+                    .pointerInput(Unit) {
                         detectTapGestures { pos ->
                             val col = (pos.x / (size.width / HEAT_WEEKS.toFloat())).toInt().coerceIn(0, HEAT_WEEKS - 1)
                             val row = (pos.y / (size.height / 7f)).toInt().coerceIn(0, 6)
                             val day = start + col * 7L + row
-                            if (day <= today) onDayClick(day)
+                            if (day <= today) tapDay(day)
                         }
                     },
             ) {

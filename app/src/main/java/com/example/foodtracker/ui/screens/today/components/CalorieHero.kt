@@ -27,7 +27,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -240,6 +242,18 @@ private fun WeekBars(
     val scale = maxOf(goal * 1.15, values.maxOrNull() ?: 0.0, 1.0)
     val lastTappable = todayIndex ?: 6
 
+    // Read through rememberUpdatedState, never captured.
+    //
+    // `pointerInput` keeps its suspending block alive until a *key* changes,
+    // so a lambda captured inside it goes stale the moment anything it closed
+    // over moves. Here that was the week: `onDayClick` closes over the
+    // `weekStart` of the day on screen, and stepping from one past week to
+    // another changes the week without changing `lastTappable` — both are
+    // fully tappable. The block then kept resolving taps against the week you
+    // had left, so tapping Monday on the week of 2 Nov selected Mon 9 Nov.
+    val tapDay by rememberUpdatedState(onDayClick)
+    val tappableTo by rememberUpdatedState(lastTappable)
+
     val grow = remember { Animatable(0f) }
     LaunchedEffect(values) {
         grow.snapTo(0f)
@@ -256,10 +270,12 @@ private fun WeekBars(
             Modifier
                 .fillMaxWidth()
                 .height(110.dp)
-                .pointerInput(lastTappable) {
+                // Keyed on Unit: nothing in here needs the gesture restarted,
+                // because both values it reads are kept current above.
+                .pointerInput(Unit) {
                     detectTapGestures { pos ->
                         val i = (pos.x / (size.width / 7f)).toInt().coerceIn(0, 6)
-                        if (i <= lastTappable) onDayClick(i)
+                        if (i <= tappableTo) tapDay(i)
                     }
                 }
         ) {
