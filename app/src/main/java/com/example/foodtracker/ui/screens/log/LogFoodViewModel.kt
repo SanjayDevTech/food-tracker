@@ -3,8 +3,6 @@ package com.example.foodtracker.ui.screens.log
 import java.time.LocalTime
 import com.example.foodtracker.domain.MealTiming
 import kotlinx.coroutines.flow.first
-import com.example.foodtracker.domain.GoalCalculator
-import com.example.foodtracker.domain.NutrientDensity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -39,9 +37,8 @@ import kotlinx.coroutines.launch
  * field narrows it.
  *
  * Favourites covers what "recent/often" used to: the foods you come back to.
- * [Ranked] is every food, most nutrition-rich first (see `NutrientDensity`).
  */
-enum class LogTab { Favourites, All, Ranked, Custom }
+enum class LogTab { Favourites, All, Custom }
 
 /** Sub-filter inside the Custom tab — choose between active and soft-deleted rows. */
 enum class CustomFilter { Visible, Hidden }
@@ -51,8 +48,6 @@ enum class OnlineSearchPhase { Idle, Loading, Empty, Error }
 data class LogUiState(
     val query: String = "",
     val tab: LogTab = LogTab.All,
-    /** Foods in nutrient-density order (rank 1 first), narrowed by the query. */
-    val ranked: List<FoodEntity> = emptyList(),
     val favourites: List<FoodEntity> = emptyList(),
     val all: List<FoodEntity> = emptyList(),
     val customVisible: List<FoodEntity> = emptyList(),
@@ -69,19 +64,14 @@ data class LogUiState(
     val onlinePhase: OnlineSearchPhase = OnlineSearchPhase.Idle,
     /** Every visible food, for the search placeholder and the All count; the list itself is paged. */
     val totalFoods: Int = 0,
-    val rankedTotal: Int = 0,
     val moreAll: Boolean = false,
-    val moreRanked: Boolean = false,
     /** True until the first lists arrive, so the grid shows placeholders rather than "no foods". */
     val loading: Boolean = false,
-    /** Each food's place in the Ranked order (1 = most nutrition-rich), by id. */
-    val ranks: Map<Long, Int> = emptyMap(),
 ) {
     /** Whether scrolling to the end of this tab should load another page. */
     val canLoadMore: Boolean
         get() = when (tab) {
             LogTab.All -> moreAll
-            LogTab.Ranked -> moreRanked
             else -> false
         }
 
@@ -90,7 +80,6 @@ data class LogUiState(
         get() = when {
             query.isNotBlank() -> visibleList.size
             tab == LogTab.All -> maxOf(totalFoods, all.size)
-            tab == LogTab.Ranked -> maxOf(rankedTotal, ranked.size)
             else -> visibleList.size
         }
 
@@ -99,7 +88,6 @@ data class LogUiState(
         get() = when (tab) {
             LogTab.Favourites -> favourites
             LogTab.All -> all
-            LogTab.Ranked -> ranked
             LogTab.Custom -> if (customFilter == CustomFilter.Hidden) customHidden else customVisible
         }
 }
@@ -111,8 +99,8 @@ data class LogUiState(
  * The four short lists are filtered here rather than in SQL because they are
  * already in memory and at most a few dozen rows: a round trip to Room per
  * keystroke, per tab, to re-filter twelve recent foods would be slower than the
- * filter. Only the All and Ranked tabs, which page through the 500-food
- * catalogue (and are `LIMIT 100` in SQL when searching), stay queries.
+ * filter. Only the All tab, which pages through the 500-food catalogue (and is
+ * `LIMIT 100` in SQL when searching), stays a query.
  */
 private fun List<FoodEntity>.matching(query: String): List<FoodEntity> {
     if (query.isBlank()) return this
@@ -125,7 +113,6 @@ private fun List<FoodEntity>.matching(query: String): List<FoodEntity> {
 @OptIn(ExperimentalCoroutinesApi::class)
 class LogFoodViewModel(
     private val repository: FoodRepository,
-    private val profileStore: ProfileStore,
     initialMeal: MealType = MealType.Breakfast,
     /** The day entries go into. */
     val day: Long = DateUtil.todayEpochDay(),
@@ -169,60 +156,27 @@ class LogFoodViewModel(
     private val _onlinePhase = MutableStateFlow(OnlineSearchPhase.Idle)
 
     /**
-     * Rows loaded so far on the All and Ranked tabs. Each starts at [PAGE] and
-     * grows by a page when the grid nears its end ([loadMore]), so opening the
-     * picker reads 40 foods, not 500. A search is already `LIMIT 100` in SQL.
+     * Rows loaded so far on the All tab. Starts at [PAGE] and grows by a page
+     * when the grid nears its end ([loadMore]), so opening the picker reads 40
+     * foods, not 500. A search is already `LIMIT 100` in SQL.
      */
     private val _allLimit = MutableStateFlow(PAGE)
-    private val _rankedLimit = MutableStateFlow(PAGE)
 
     private data class Pages(
         val all: List<FoodEntity>,
-        val ranked: List<FoodEntity>,
         val total: Int,
         val moreAll: Boolean,
-        val moreRanked: Boolean,
-        val ranks: Map<Long, Int>,
-        val rankedTotal: Int,
     )
-
-    private data class RankedPage(val foods: List<FoodEntity>, val ranks: Map<Long, Int>, val more: Boolean, val total: Int)
 
     private val allPageFlow = combine(_query, _allLimit) { q, lim -> q to lim }.flatMapLatest { (q, lim) ->
         if (q.isBlank()) repository.observeFoodsPage(lim).map { it to (it.size >= lim) }
         else repository.searchFoods(q).map { it to false }
     }
 
-    /**
-     * Every visible food, most nutrition-rich first ([NutrientDensity], against
-     * the user's own targets). Scoring needs every row, so this reads the whole
-     * catalogue once — off the main thread — and the tab pages through it.
-     */
-    private val byDensityFlow = combine(
-        repository.observeAllFoods(),
-        profileStore.profile.map(GoalCalculator::goalsFor),
-    ) { foods, goals ->
-        foods.map { it to NutrientDensity.score(it.nutrientsPer100g(), goals) }
-            .sortedByDescending { it.second }
-            .map { it.first }
-    }
-
-    private val rankedPageFlow = combine(_query, _rankedLimit, byDensityFlow) { q, lim, ranked ->
-        RankedPage(
-            foods = if (q.isBlank()) ranked.take(lim) else ranked.matching(q),
-            ranks = ranked.withIndex().associate { (i, f) -> f.id to i + 1 },
-            more = q.isBlank() && lim < ranked.size,
-            total = ranked.size,
-        )
-    }
-
     // Built off the main thread, and only when a page or the query changes, so
     // the serving sheet's slider ticks no longer re-sort the catalogue.
-    private val pagesFlow = combine(allPageFlow, rankedPageFlow, repository.observeVisibleFoodCount()) { a, r, total ->
-        Pages(
-            all = a.first, ranked = r.foods, total = total, moreAll = a.second, moreRanked = r.more,
-            ranks = r.ranks, rankedTotal = r.total,
-        )
+    private val pagesFlow = combine(allPageFlow, repository.observeVisibleFoodCount()) { a, total ->
+        Pages(all = a.first, total = total, moreAll = a.second)
     }.flowOn(Dispatchers.Default)
     private val favouritesFlow = repository.observeFavouriteFoods()
     private val customVisibleFlow = repository.observeCustomVisibleFoods()
@@ -308,7 +262,6 @@ class LogFoodViewModel(
         LogUiState(
             query = head.query,
             tab = head.tab,
-            ranked = pages.ranked,
             favourites = lists.favourites.matching(head.query),
             all = pages.all,
             customVisible = lists.customVisible.matching(head.query),
@@ -324,10 +277,7 @@ class LogFoodViewModel(
             onlineResults = online.results,
             onlinePhase = online.phase,
             totalFoods = pages.total,
-            rankedTotal = pages.rankedTotal,
-            ranks = pages.ranks,
             moreAll = pages.moreAll,
-            moreRanked = pages.moreRanked,
         )
     }.stateIn(
         viewModelScope,
@@ -353,7 +303,6 @@ class LogFoodViewModel(
         _query.update { q }
         // A cleared search starts the catalogue again from its first page.
         _allLimit.value = PAGE
-        _rankedLimit.value = PAGE
         // Starting to type says "it is not in this short list" — so move to the
         // one list that holds everything. See [autoAllArmed] for why this is
         // not the tab-jumping bug the doc above describes.
@@ -447,7 +396,6 @@ class LogFoodViewModel(
     fun loadMore() {
         when (state.value.tab) {
             LogTab.All -> _allLimit.update { it + PAGE }
-            LogTab.Ranked -> _rankedLimit.update { it + PAGE }
             else -> Unit
         }
     }
@@ -553,5 +501,5 @@ class LogFoodViewModel(
 /** Fewer favourites than this and the picker opens on All, ready to type. */
 private const val FAVS_TO_LAND = 5
 
-/** Foods per page on the All and Ranked tabs: about three screens of the 2-column grid. */
+/** Foods per page on the All tab: about three screens of the 2-column grid. */
 private const val PAGE = 40

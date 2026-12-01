@@ -148,7 +148,7 @@ fun LogFoodScreen(
     // animation never swaps them back.
     var ready by remember { mutableStateOf(false) }
     if (entered) ready = true
-    val vm: LogFoodViewModel = appViewModel { LogFoodViewModel(it.repository, it.profileStore, initialMeal, epochDay) }
+    val vm: LogFoodViewModel = appViewModel { LogFoodViewModel(it.repository, initialMeal, epochDay) }
     val eatenAtOverride by vm.eatenAtOverride.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val haptics = rememberAppHaptics()
@@ -267,8 +267,8 @@ fun LogFoodScreen(
                 listState.scrollToItem(0)
             }
 
-            // All and Ranked load a page at a time: fetch the next one while the
-            // last few cards of this one are still on their way into view.
+            // All loads a page at a time: fetch the next one while the last
+            // few cards of this one are still on their way into view.
             val nearEnd by remember {
                 derivedStateOf {
                     val info = listState.layoutInfo
@@ -310,7 +310,6 @@ fun LogFoodScreen(
                     items(listForTab, key = { it.id }) { food ->
                         FoodCard(
                             food = food,
-                            rank = if (state.tab == LogTab.Ranked) state.ranks[food.id] else null,
                             onClick = {
                                 haptics.light()
                                 if (isHiddenView) pendingHidden = food else vm.select(food)
@@ -494,11 +493,10 @@ fun LogFoodScreen(
     }
 }
 
-/** Short enough to fit four across a 412dp screen without wrapping. */
+/** Short enough to fit three across a 412dp screen without wrapping. */
 private fun LogTab.label(): String = when (this) {
     LogTab.Favourites -> "Favs"
     LogTab.All -> "All"
-    LogTab.Ranked -> "Ranked"
     LogTab.Custom -> "Custom"
 }
 
@@ -719,11 +717,6 @@ private fun EmptyTabHint(
             icon = Lucide.Star
             title = "No favourites yet"
             message = "Tap the star on any food to save it here."
-        }
-        tab == LogTab.Ranked -> {
-            icon = Lucide.Sparkles
-            title = "No ranked foods match"
-            message = "Try All, or a different word."
         }
         else -> {
             icon = Lucide.Search

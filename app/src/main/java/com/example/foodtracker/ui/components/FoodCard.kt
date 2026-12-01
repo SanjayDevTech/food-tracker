@@ -46,7 +46,6 @@ import com.example.foodtracker.ui.theme.Spacing
 /**
  * One food as a grid tile: its emoji on a soft pastel square, then the name
  * (one line, ellipsised, so a row of tiles lines up), kcal, and the serving.
- * [rank] adds a "#12" chip in the corner.
  * [badge] sits in the tile's top-right corner — the favourite star, a source
  * tag, "Hidden".
  */
@@ -57,7 +56,6 @@ fun FoodCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
-    rank: Int? = null,
     badge: @Composable BoxScope.() -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -80,19 +78,6 @@ fun FoodCard(
                 .background(pastel.brush),
         ) {
             Text(food.emoji(), style = EmojiStyle, modifier = Modifier.align(Alignment.Center))
-            if (rank != null) {
-                Text(
-                    "#$rank",
-                    style = AppText.label,
-                    color = scheme.onSurface,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(Spacing.s)
-                        .clip(RoundedCornerShape(Radius.pill))
-                        .background(cardColor().copy(alpha = 0.85f))
-                        .padding(horizontal = Spacing.s, vertical = 2.dp),
-                )
-            }
             Box(Modifier.align(Alignment.TopEnd), content = badge)
         }
         Spacer(Modifier.height(Spacing.s))
