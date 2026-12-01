@@ -398,6 +398,9 @@ class FoodRepository(
 
     fun observeLoggedDays(): Flow<List<Long>> = foodLogDao.observeLoggedDays()
 
+    /** The oldest logged day, or null on a fresh install — Trends' floor for paging back. */
+    fun observeFirstLoggedDay(): Flow<Long?> = foodLogDao.observeFirstLoggedDay()
+
     fun observeLogForRange(start: Long, end: Long): Flow<List<FoodLogWithFood>> =
         foodLogDao.observeForRange(start, end)
 

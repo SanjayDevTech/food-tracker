@@ -35,7 +35,7 @@ import com.example.foodtracker.util.DateUtil
 fun EatingWindowChart(
     days: List<Pair<Long, List<Int>>>,
     start: Long,
-    today: Long,
+    end: Long,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -58,7 +58,7 @@ fun EatingWindowChart(
             val w = size.width - labelW
             val h = size.height
             fun y(m: Int) = (m - top) / (bottom - top) * h
-            val span = (today - start + 1).coerceAtLeast(1)
+            val span = (end - start + 1).coerceAtLeast(1)
             val slot = w / span
 
             // The late band.
@@ -92,7 +92,13 @@ fun EatingWindowChart(
         Row(Modifier.fillMaxWidth().padding(start = 40.dp)) {
             Text(DateUtil.shortDate(start), style = axis)
             Spacer(Modifier.weight(1f))
-            Text("Today", style = axis.copy(color = scheme.onSurface))
+            // "Today" only when the window actually ends today — on one you
+            // have stepped back to, the right edge is a date like any other.
+            val endsToday = end == DateUtil.todayEpochDay()
+            Text(
+                if (endsToday) "Today" else DateUtil.shortDate(end),
+                style = if (endsToday) axis.copy(color = scheme.onSurface) else axis,
+            )
         }
     }
 }

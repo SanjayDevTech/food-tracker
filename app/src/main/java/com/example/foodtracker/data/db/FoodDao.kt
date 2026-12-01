@@ -205,6 +205,17 @@ interface FoodLogDao {
     @Query("SELECT DISTINCT date_epoch_day FROM food_log ORDER BY date_epoch_day ASC")
     fun observeLoggedDays(): Flow<List<Long>>
 
+    /**
+     * The oldest day with anything in it, or null on a fresh install.
+     *
+     * Trends pages backwards a period at a time and needs a floor: without one
+     * the back arrow never greys out and the window walks off into years of
+     * empty charts. `MIN` over an indexed column, so this costs nothing next to
+     * reading every logged day and taking the first.
+     */
+    @Query("SELECT MIN(date_epoch_day) FROM food_log")
+    fun observeFirstLoggedDay(): Flow<Long?>
+
     @Transaction
     @Query("SELECT * FROM food_log WHERE date_epoch_day = :epochDay ORDER BY logged_at_millis ASC")
     fun observeForDay(epochDay: Long): Flow<List<FoodLogWithFood>>

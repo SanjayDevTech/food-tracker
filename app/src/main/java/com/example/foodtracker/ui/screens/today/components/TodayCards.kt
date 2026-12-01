@@ -64,6 +64,7 @@ import com.example.foodtracker.ui.components.atoms.AppTextButton
 import com.example.foodtracker.ui.components.atoms.PastelIcon
 import com.example.foodtracker.ui.components.atoms.RoundIconButton
 import com.example.foodtracker.ui.components.atoms.Section
+import com.example.foodtracker.ui.components.PeriodPill
 import com.example.foodtracker.ui.components.atoms.cardColor
 import com.example.foodtracker.ui.components.atoms.deviceLocale
 import com.example.foodtracker.ui.components.atoms.pressable
@@ -114,23 +115,18 @@ fun TodayHeader(
             Text(greeting, style = AppText.bodyS, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(DateUtil.formatHeader(epochDay), style = AppText.headline, color = scheme.onSurface, maxLines = 1)
         }
-        Row(
-            Modifier
-                .clip(RoundedCornerShape(Radius.pill))
-                .background(cardColor()),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PillArrow(Lucide.ChevronLeft, "Previous day", enabled = true) { onSelectDay(epochDay - 1) }
-            Text(
-                DateUtil.epochDayToDate(epochDay).format(DateTimeFormatter.ofPattern("d MMM", deviceLocale())),
-                style = AppText.label,
-                color = scheme.onSurface,
-                modifier = Modifier
-                    .clickable(onClickLabel = "Pick a day") { picking = true }
-                    .padding(vertical = 10.dp, horizontal = 2.dp),
-            )
-            PillArrow(Lucide.ChevronRight, "Next day", enabled = epochDay < today) { onSelectDay(epochDay + 1) }
-        }
+        PeriodPill(
+            label = DateUtil.epochDayToDate(epochDay)
+                .format(DateTimeFormatter.ofPattern("d MMM", deviceLocale())),
+            onPrevious = { onSelectDay(epochDay - 1) },
+            onNext = { onSelectDay(epochDay + 1) },
+            canGoPrevious = true,
+            canGoNext = epochDay < today,
+            previousLabel = "Previous day",
+            nextLabel = "Next day",
+            onLabelClick = { picking = true },
+            onLabelClickLabel = "Pick a day",
+        )
         RoundIconButton(icon = Lucide.UserRound, contentDescription = "You", onClick = onOpenYou)
     }
 
@@ -151,25 +147,6 @@ fun TodayHeader(
             },
             dismissButton = { AppTextButton("Cancel", onClick = { picking = false }) },
         ) { DatePicker(state = state) }
-    }
-}
-
-@Composable
-private fun PillArrow(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        Modifier
-            .size(40.dp)
-            .semantics { role = Role.Button; contentDescription = label }
-            .pressable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (enabled) scheme.onSurface else scheme.onSurface.copy(alpha = 0.25f),
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
 

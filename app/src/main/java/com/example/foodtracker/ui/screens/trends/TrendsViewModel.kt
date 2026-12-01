@@ -76,8 +76,35 @@ data class NutrientTrendRow(
     val missedDays: Int,
 )
 
+/**
+ * One food's share of the window: how often it was logged, and what it came to.
+ *
+ * Folded from the rows the screen already observes, not queried. A row is
+ * priced by [com.example.foodtracker.data.db.nutrients], which reads the oil,
+ * style and oil amount recorded *on that row* against the food's own defaults
+ * — a samosa fried in palmolein is not the samosa fried in coconut oil.
+ * None of that survives being rewritten as a SQL `SUM`, and a query that tried
+ * would be a second copy of the pricing rule, free to drift from the first.
+ */
+data class FoodTally(
+    val id: Long,
+    val name: String,
+    /** Log entries, not days: twice in one day is twice. */
+    val times: Int,
+    val calories: Double,
+)
+
 data class TrendsUiState(
     val range: TrendsRange = TrendsRange.Week,
+    /**
+     * How many whole periods back the window sits. 0 is the window ending
+     * today, 1 is the [TrendsRange.days] before that, and so on.
+     */
+    val periodsBack: Int = 0,
+    /** The last day of the window. [today] when [periodsBack] is 0. */
+    val windowEnd: Long = 0,
+    /** False once the window has walked past the oldest day with anything in it. */
+    val canStepBack: Boolean = false,
 
     val calories: List<LinePoint> = emptyList(),
     val calorieAvg: Int = 0,
@@ -89,6 +116,13 @@ data class TrendsUiState(
     val macroAvgFat: Double = 0.0,
     val proteinMetDays: Int = 0,
     val loggedDays: Int = 0,
+
+    /** Worst-first by calories, capped at [TOP_FOODS_KEPT]. */
+    val topFoods: List<FoodTally> = emptyList(),
+    /** Every distinct food in the window, including the ones past the cap. */
+    val distinctFoods: Int = 0,
+    /** Everything eaten in the window, the denominator for a food's share. */
+    val windowCalories: Double = 0.0,
 
     val heatmap: List<NutrientTrendRow> = emptyList(),
     val heatmapDays: Int = 0,
@@ -110,7 +144,7 @@ data class TrendsUiState(
     // ---- Plan vs actual (time-based, so it can run past today) ----------
     val rangeStart: Long = 0,
     val today: Long = 0,
-    /** How far the plan line runs past today. */
+    /** How far the chart's axis runs. Past today on the live window; [windowEnd] on an older one. */
     val forecastEnd: Long = 0,
     /** Calories on each logged day — days with nothing logged are left out, not zeroed. */
     val calorieSeries: List<Pair<Long, Double>> = emptyList(),
@@ -138,6 +172,22 @@ data class TrendsUiState(
     /** Nutrients missed on more than half of the logged days — the card's insight. */
     val chronicallyMissed: Int
         get() = heatmap.count { heatmapLoggedDays > 0 && it.missedDays * 2 > heatmapLoggedDays }
+
+    /** What a food accounts for, as a fraction of the window. */
+    fun shareOf(food: FoodTally): Float =
+        if (windowCalories <= 0.0) 0f else (food.calories / windowCalories).toFloat()
+
+    /** The live window — the only one whose charts have anything ahead of them. */
+    val isCurrent: Boolean get() = periodsBack == 0
+
+    /**
+     * Where to draw the "today" marker, or null when today is not in frame.
+     *
+     * An older window is entirely behind us: shading it as forecast and
+     * labelling its right edge "Today" would be a straight lie, and clamping
+     * the marker to the edge is how that lie usually gets written.
+     */
+    val todayMarker: Long? get() = today.takeIf { it in rangeStart..forecastEnd }
 }
 
 /**
@@ -162,8 +212,41 @@ class TrendsViewModel(
 
     private val selectedRange = MutableStateFlow(TrendsRange.Week)
 
+    /** Whole periods back from the live window. 0 is "ending today". */
+    private val periodsBack = MutableStateFlow(0)
+
+    /**
+     * The floor for [stepBack], kept hot alongside the state so the guard does
+     * not have to wait on a query at the moment of the tap.
+     */
+    private val firstLoggedDay: StateFlow<Long?> = repository.observeFirstLoggedDay()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * Changing the range returns to the live window.
+     *
+     * Keeping the count would mean "three back" silently becoming three *years*
+     * back on the way from 7d to 1y. Keeping the dates instead would land you
+     * on a window with no relationship to the one you asked for. Neither is
+     * what anyone means by tapping `1Y`, which is "show me the last year".
+     */
     fun setRange(range: TrendsRange) {
         selectedRange.value = range
+        periodsBack.value = 0
+    }
+
+    /** Back one whole period, as far as the oldest logged day. */
+    fun stepBack() {
+        val next = periodsBack.value + 1
+        val today = DateUtil.todayEpochDay()
+        if (canStepBack(windowStart(selectedRange.value, periodsBack.value, today), firstLoggedDay.value)) {
+            periodsBack.value = next
+        }
+    }
+
+    /** Forward one period, never past the live one. */
+    fun stepForward() {
+        periodsBack.value = (periodsBack.value - 1).coerceAtLeast(0)
     }
 
     /** The weight card's history is editable in place, so it needs this one write. */
@@ -171,51 +254,67 @@ class TrendsViewModel(
         viewModelScope.launch { repository.deleteWeight(id) }
     }
 
-    val state: StateFlow<TrendsUiState> = selectedRange
-        .flatMapLatest { range ->
+    val state: StateFlow<TrendsUiState> = combine(selectedRange, periodsBack, ::Pair)
+        .flatMapLatest { (range, back) ->
             val today = DateUtil.todayEpochDay()
-            val start = today - range.days + 1
+            val start = windowStart(range, back, today)
+            val end = start + range.days - 1
             combine(
-                repository.observeLogForRange(start, today),
-                repository.observeWeightsForRange(start, today),
-                repository.observeWaterTotalsForRange(start, today),
+                repository.observeLogForRange(start, end),
+                repository.observeWeightsForRange(start, end),
+                repository.observeWaterTotalsForRange(start, end),
                 profileStore.profile,
-            ) { logs, weights, water, profile ->
-                buildState(range, start, today, logs, weights, water, profile)
+                firstLoggedDay,
+            ) { logs, weights, water, profile, firstLogged ->
+                buildState(range, back, start, end, today, logs, weights, water, profile, firstLogged)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrendsUiState())
 
     private fun buildState(
         range: TrendsRange,
+        back: Int,
         start: Long,
+        end: Long,
         today: Long,
         logs: List<FoodLogWithFood>,
         weights: List<WeightLogEntity>,
         water: List<DailyWaterTotal>,
         profile: UserProfile,
+        firstLogged: Long?,
     ): TrendsUiState {
-        val days = (start..today).toList()
+        val days = (start..end).toList()
         // For a week the weekday reads best; longer windows need a date, or
         // repeated weekday names collapse into each other.
         val labelFor: (Long) -> String =
             if (range == TrendsRange.Week) DateUtil::shortDay else DateUtil::shortDate
         val goals = GoalCalculator.goalsFor(profile)
 
+        // Price every row once.
+        //
+        // `nutrients()` rebuilds a fifty-field record from the food's per-100g
+        // table and the row's own oil and style, and this screen folds the same
+        // rows two ways — by day for the charts, by food for the tally. Doing
+        // it here means a year's worth of rows is priced once per emission
+        // rather than twice.
+        val priced: List<Pair<FoodLogWithFood, Nutrients>> = logs.map { it to it.nutrients() }
+
         // One fold, four cards. Summing a day's rows into a single [Nutrients]
         // once is what lets the calorie line, the macro stack and the heatmap
         // all come off the same pass instead of three.
-        val byDay: Map<Long, Nutrients> = logs
-            .groupBy { it.log.dateEpochDay }
-            .mapValues { (_, rows) -> rows.fold(Nutrients.Zero) { acc, row -> acc + row.nutrients() } }
+        val byDay: Map<Long, Nutrients> = priced
+            .groupBy { (row, _) -> row.log.dateEpochDay }
+            .mapValues { (_, rows) -> rows.fold(Nutrients.Zero) { acc, (_, n) -> acc + n } }
 
         val loggedDays = days.count { (byDay[it]?.calories ?: 0.0) > 0.0 }
+        val windowCalories = days.sumOf { byDay[it]?.calories ?: 0.0 }
 
         // ---- Calories --------------------------------------------------
         val calories = days.map { LinePoint(labelFor(it), byDay[it]?.calories ?: 0.0) }
-        val calorieAvg = if (loggedDays > 0) {
-            (days.sumOf { byDay[it]?.calories ?: 0.0 } / loggedDays).roundToInt()
-        } else 0
+        val calorieAvg = if (loggedDays > 0) (windowCalories / loggedDays).roundToInt() else 0
+
+        // ---- What you actually ate ---------------------------------------
+        val tallies = tallyFoods(priced)
 
         // ---- Macros ----------------------------------------------------
         val macroBars = bucketMacros(days, byDay, labelFor, bucketSizeFor(range))
@@ -253,18 +352,21 @@ class TrendsViewModel(
         // ---- Plan vs actual ----------------------------------------------
         // The plan exists from the first day of onboarding, so these cards
         // never wait for data: they draw the plan and add the days you log.
-        val forecastEnd = today + maxOf(7L, range.days / 3L)
+        // Only the live window has anything ahead of it. An older one stops at
+        // its own last day: running its axis to today + a week would draw a
+        // month of blank forecast onto a window that has already happened.
+        val forecastEnd = if (back == 0) today + maxOf(7L, range.days / 3L) else end
         val signedRate = when (profile.goal) {
             Goal.Lose -> -profile.weightChangeRate.kgPerWeek
             Goal.Gain -> profile.weightChangeRate.kgPerWeek
             Goal.Maintain -> 0.0
         }
         val anchor = weightSorted.firstOrNull()?.let { it.dateEpochDay to it.weightKg }
-            ?: (today to profile.weightKg)
+            ?: (end to profile.weightKg)
         val goalKg = profile.goalWeightKg ?: profile.weightKg.takeIf { profile.goal == Goal.Maintain }
         val weightPlan = planWeightPath(anchor.first, anchor.second, signedRate, goalKg, start, forecastEnd)
         val pace = if (loggedDays > 0) {
-            paceKgPerWeek(days.sumOf { byDay[it]?.calories ?: 0.0 } / loggedDays, GoalCalculator.tdee(profile))
+            paceKgPerWeek(windowCalories / loggedDays, GoalCalculator.tdee(profile))
         } else null
 
         // ---- Meal timing -------------------------------------------------
@@ -275,6 +377,9 @@ class TrendsViewModel(
 
         return TrendsUiState(
             timing = timing,
+            periodsBack = back,
+            windowEnd = end,
+            canStepBack = canStepBack(start, firstLogged),
             rangeStart = start,
             today = today,
             forecastEnd = forecastEnd,
@@ -294,6 +399,9 @@ class TrendsViewModel(
             macroAvgFat = macroBars.averageOf { it.fat },
             proteinMetDays = proteinMetDays,
             loggedDays = loggedDays,
+            topFoods = tallies.take(TOP_FOODS_KEPT),
+            distinctFoods = tallies.size,
+            windowCalories = windowCalories,
             heatmap = heatmap,
             heatmapDays = heatmapDays.size,
             heatmapLoggedDays = heatmapDays.count { (byDay[it]?.calories ?: 0.0) > 0.0 },
@@ -334,6 +442,18 @@ class TrendsViewModel(
          * worse than one that admits its window.
          */
         const val HEATMAP_MAX_COLUMNS = 30
+
+        /**
+         * How many foods the state carries.
+         *
+         * A year of eating can run to hundreds of distinct foods, and the
+         * section lives in one lazy item, so every row it holds composes at
+         * once whether or not it is expanded. Twenty is far past the point
+         * where the ranking still says anything — the tail is a list of
+         * things eaten once — and the card states the true count beside it
+         * rather than quietly implying twenty is all there was.
+         */
+        const val TOP_FOODS_KEPT = 20
 
         /** Keep the macro chart under this many bars, whatever the range. */
         const val MACRO_MAX_BARS = 30
@@ -405,6 +525,55 @@ class TrendsViewModel(
             .sortedByDescending { it.missedDays }
     }
 }
+
+/**
+ * Every food in the window, heaviest first.
+ *
+ * **By calories, not by how often.** That is the whole thesis of the section:
+ * the cards above it say a day averaged 2 300 kcal, and this one answers what
+ * those calories were. Ranked by frequency the answer is the coffee — eaten
+ * nine times, carrying 2% of the week — and the one dish that is a fifth of
+ * it sits below the fold. The count still earns a place on the row, as the
+ * detail line, because "once" and "eleven times" are different findings about
+ * the same 600 kcal.
+ *
+ * Grouped on the food's id rather than its name, so two foods that happen to
+ * share a name stay two foods.
+ */
+internal fun tallyFoods(priced: List<Pair<FoodLogWithFood, Nutrients>>): List<FoodTally> = priced
+    .groupBy { (row, _) -> row.food.id }
+    .map { (id, rows) ->
+        FoodTally(
+            id = id,
+            name = rows.first().first.food.name,
+            times = rows.size,
+            calories = rows.sumOf { (_, n) -> n.calories },
+        )
+    }
+    .sortedByDescending { it.calories }
+
+/**
+ * The first day of the window [back] whole periods before the one ending today.
+ *
+ * Periods are rolling, not calendar: one step back from a 7d window ending
+ * Monday is the seven days ending the Monday before, not "last calendar week".
+ * That is what the control promises — it reads `7D`, not `Week` — and it is
+ * the only reading under which stepping back and forward lands you where you
+ * started whatever day of the week it is.
+ */
+internal fun windowStart(range: TrendsRange, back: Int, today: Long): Long =
+    today - back.toLong() * range.days - range.days + 1
+
+/**
+ * Whether there is logged history before the window.
+ *
+ * The floor is the oldest logged day rather than, say, the account's start
+ * date: those are the days with something to show. A window that already
+ * reaches past it has nothing further back to find, and the arrow greys out
+ * instead of walking into years of empty charts.
+ */
+internal fun canStepBack(windowStart: Long, firstLoggedDay: Long?): Boolean =
+    firstLoggedDay != null && windowStart > firstLoggedDay
 
 /** MealTiming.LATE_FROM as an eating-day minute. */
 private val LATE_MINUTE = MealTiming.eatingMinute(MealTiming.LATE_FROM)

@@ -40,8 +40,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.foodtracker.data.db.WeightLogEntity
 import com.example.foodtracker.ui.appViewModel
 import com.example.foodtracker.ui.components.LineChart
+import com.example.foodtracker.ui.components.ContributionRow
 import com.example.foodtracker.ui.components.LinePoint
 import com.example.foodtracker.ui.components.WeeklyBarChart
+import com.example.foodtracker.ui.components.atoms.deviceLocale
+import com.example.foodtracker.ui.components.periodLabel
+import com.example.foodtracker.ui.components.PeriodPill
 import com.example.foodtracker.ui.components.atoms.AppDivider
 import com.example.foodtracker.ui.components.atoms.AppTopBar
 import com.example.foodtracker.ui.components.atoms.grouped
@@ -55,6 +59,7 @@ import com.example.foodtracker.ui.screens.trends.components.MacroStackedBars
 import com.example.foodtracker.ui.screens.trends.components.NutrientHeatmap
 import com.example.foodtracker.ui.screens.trends.components.RangeBar
 import com.example.foodtracker.ui.screens.trends.components.SectionLink
+import com.example.foodtracker.ui.screens.trends.components.WindowCoverage
 import com.example.foodtracker.ui.theme.AppText
 import com.example.foodtracker.ui.theme.MacroBurned
 import com.example.foodtracker.ui.theme.MacroWater
@@ -86,15 +91,45 @@ fun TrendsScreen(
     // Survives rotation and the bottom bar's save/restore of this destination,
     // so coming back from a sheet does not collapse what you had open.
     var showAllNutrients by rememberSaveable { mutableStateOf(false) }
+    var showAllFoods by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        AppTopBar("Trends")
+        AppTopBar(
+            "Trends",
+            actions = {
+                // Beside the title, as Today's day pill is: the window is what
+                // the whole screen is about, so it belongs in the header rather
+                // than as a second control bar above the scroll.
+                PeriodPill(
+                    label = periodLabel(state.rangeStart, state.windowEnd, locale = deviceLocale()),
+                    onPrevious = vm::stepBack,
+                    onNext = vm::stepForward,
+                    canGoPrevious = state.canStepBack,
+                    canGoNext = !state.isCurrent,
+                    modifier = Modifier.padding(end = Spacing.s),
+                )
+            },
+        )
 
         RangeBar(
             selected = state.range,
             onSelect = { haptics.light(); vm.setRange(it) },
             modifier = Modifier.padding(horizontal = Spacing.gutter),
+        )
+
+        Spacer(Modifier.height(Spacing.m))
+        WindowCoverage(
+            loggedDays = state.loggedDays,
+            windowDays = state.range.days,
+            // The list scrolls under this, and its own top padding scrolls
+            // away with it — without a gutter here a card's edge ends up
+            // touching the meter.
+            modifier = Modifier.padding(
+                start = Spacing.gutter,
+                end = Spacing.gutter,
+                bottom = Spacing.s,
+            ),
         )
 
         LazyColumn(
@@ -120,14 +155,14 @@ fun TrendsScreen(
                         .meshGradient(animate = false),
                     summary = caloriesSummary(state),
                     insight = paceInsight(state),
-                    crossfadeKey = state.range,
+                    crossfadeKey = state.range to state.periodsBack,
                 ) {
                     PlanChart(
                         actual = state.calorieSeries,
                         plan = listOf(state.rangeStart to state.calorieGoal, state.forecastEnd to state.calorieGoal),
                         start = state.rangeStart,
                         end = state.forecastEnd,
-                        today = state.today,
+                        today = state.todayMarker,
                         color = MacroBurned,
                         unit = "kcal",
                         planLabel = "Plan ${grouped(state.calorieGoal)} kcal",
@@ -142,8 +177,8 @@ fun TrendsScreen(
                     title = "Macros",
                     summary = macrosSummary(state),
                     insight = macrosInsight(state),
-                    empty = if (state.macroBars.any { it.total > 0.0 }) null else NEED_A_DAY,
-                    crossfadeKey = state.range,
+                    empty = if (state.macroBars.any { it.total > 0.0 }) null else emptyLine(state),
+                    crossfadeKey = state.range to state.periodsBack,
                 ) {
                     MacroStackedBars(
                         bars = state.macroBars,
@@ -154,16 +189,67 @@ fun TrendsScreen(
                 }
             }
 
-            item("nutrients") {
+            item("foods") {
                 ChartCard(
                     modifier = Modifier.staggerIn(2),
+                    title = "Top foods",
+                    summary = foodsSummary(state),
+                    insight = foodsInsight(state),
+                    empty = if (state.topFoods.isEmpty()) emptyLine(state) else null,
+                    crossfadeKey = state.range to state.periodsBack,
+                    footer = if (state.topFoods.size > FOODS_COLLAPSED_ROWS) {
+                        {
+                            SectionLink(
+                                text = if (showAllFoods) "Show less"
+                                else "Show all ${state.topFoods.size}",
+                                onClick = {
+                                    haptics.light()
+                                    showAllFoods = !showAllFoods
+                                },
+                            )
+                            // Say so when the list is a window onto a longer
+                            // one, rather than letting twenty read as all.
+                            if (showAllFoods && state.distinctFoods > state.topFoods.size) {
+                                EmptyChartLine(
+                                    "Showing the top ${state.topFoods.size} of ${state.distinctFoods} foods."
+                                )
+                            }
+                        }
+                    } else null,
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        val shown = if (showAllFoods) state.topFoods
+                        else state.topFoods.take(FOODS_COLLAPSED_ROWS)
+                        // Bars against the leader, figures against the window.
+                        val leader = state.topFoods.firstOrNull()?.calories ?: 0.0
+                        shown.forEachIndexed { i, food ->
+                            if (i > 0) AppDivider()
+                            ContributionRow(
+                                name = food.name,
+                                value = food.calories,
+                                unit = "kcal",
+                                share = state.shareOf(food),
+                                meterFraction = if (leader > 0.0) {
+                                    (food.calories / leader).toFloat()
+                                } else 0f,
+                                color = MacroBurned,
+                                detail = if (food.times == 1) "once" else "${food.times} times",
+                            )
+                        }
+                    }
+                }
+            }
+
+            item("nutrients") {
+                ChartCard(
+                    modifier = Modifier.staggerIn(3),
                     title = "Nutrient consistency",
                     summary = nutrientSummary(state),
                     insight = nutrientInsight(state),
-                    empty = if (state.heatmapLoggedDays > 0) null else NEED_A_DAY,
+                    empty = if (state.heatmapLoggedDays > 0) null else emptyLine(state),
                     actionLabel = "Find rich foods",
                     onAction = { onOpenRichFoods(null) },
-                    crossfadeKey = state.range,
+                    crossfadeKey = state.range to state.periodsBack,
                     footer = if (state.heatmap.size > HEATMAP_COLLAPSED_ROWS) {
                         {
                             SectionLink(
@@ -190,25 +276,25 @@ fun TrendsScreen(
             item("timing") {
                 ChartCard(
                     title = "Meal timing",
-                    modifier = Modifier.staggerIn(3),
+                    modifier = Modifier.staggerIn(4),
                     summary = state.avgWindowHours?.let { "%.1f h eating window".format(Locale.US, it) },
                     insight = timingInsight(state),
-                    empty = if (state.timingDays > 0) null else NEED_A_DAY_TIMING,
-                    crossfadeKey = state.range,
+                    empty = if (state.timingDays > 0) null else if (state.isCurrent) NEED_A_DAY_TIMING else NOTHING_LOGGED,
+                    crossfadeKey = state.range to state.periodsBack,
                 ) {
-                    EatingWindowChart(days = state.timing, start = state.rangeStart, today = state.today)
+                    EatingWindowChart(days = state.timing, start = state.rangeStart, end = state.windowEnd)
                 }
             }
 
             item("weight") {
                 ChartCard(
-                    modifier = Modifier.staggerIn(3),
+                    modifier = Modifier.staggerIn(5),
                     title = "Weight",
                     summary = weightSummary(state),
                     insight = weightPlanInsight(state),
                     actionLabel = "Log a weigh-in",
                     onAction = onOpenWeight,
-                    crossfadeKey = state.range,
+                    crossfadeKey = state.range to state.periodsBack,
                     footer = if (state.weightEntries.isNotEmpty()) {
                         {
                             SectionLink(
@@ -239,7 +325,7 @@ fun TrendsScreen(
                         plan = state.weightPlan,
                         start = state.rangeStart,
                         end = state.forecastEnd,
-                        today = state.today,
+                        today = state.todayMarker,
                         color = MacroWeight,
                         unit = "kg",
                         planLabel = state.goalWeightKg?.let { "Plan to ${kgText(it)} kg" }
@@ -251,14 +337,14 @@ fun TrendsScreen(
 
             item("water") {
                 ChartCard(
-                    modifier = Modifier.staggerIn(4),
+                    modifier = Modifier.staggerIn(6),
                     title = "Water",
                     summary = waterSummary(state),
                     insight = waterInsight(state),
-                    empty = if (state.water.any { it.value > 0.0 }) null else NEED_A_DAY,
+                    empty = if (state.water.any { it.value > 0.0 }) null else emptyLine(state),
                     actionLabel = "Add water",
                     onAction = onOpenWater,
-                    crossfadeKey = state.range,
+                    crossfadeKey = state.range to state.periodsBack,
                 ) {
                     // A week is seven discrete days and reads as bars; ninety is
                     // a shape and reads as a line. Same data, and the chart that
@@ -290,6 +376,18 @@ fun TrendsScreen(
 private const val HEATMAP_COLLAPSED_ROWS = 6
 
 /**
+ * Five foods before "Show all".
+ *
+ * A contribution row is two lines and a meter, so five is already most of a
+ * screen — and past the fifth the shares have usually fallen into a long
+ * tail of things eaten once, which is the appendix, not the finding.
+ */
+private const val FOODS_COLLAPSED_ROWS = 5
+
+/** Foods worth calling "the top of" the list in the loud line. */
+private const val TOP_FOODS_HEADLINE = 3
+
+/**
  * Within this many kcal of the goal, a daily average is *at* goal.
  *
  * Portion sizes are estimates and the database is a table; calling a 12 kcal
@@ -298,6 +396,9 @@ private const val HEATMAP_COLLAPSED_ROWS = 6
 private const val CALORIE_DEADBAND = 25
 
 private const val NEED_A_DAY = "Log a day in this range to see this."
+
+/** The same gap, in a window that has already been and gone. */
+private const val NOTHING_LOGGED = "Nothing was logged in this window."
 
 /** A series only says something once it has two real points to say it with. */
 
@@ -319,6 +420,10 @@ private const val NEED_A_DAY = "Log a day in this range to see this."
  * None of them touch the ViewModel: every value below is already in
  * `TrendsUiState`, and this is a presentation pass.
  */
+
+/** Telling someone to log a day they cannot reach is not advice, it is a dead end. */
+private fun emptyLine(state: TrendsUiState): String =
+    if (state.isCurrent) NEED_A_DAY else NOTHING_LOGGED
 
 /** `+513`, `−120`. U+2212 MINUS, which is the width of the plus — see `signedKgText`. */
 private fun signedGrouped(delta: Int): String =
@@ -354,23 +459,75 @@ private fun nutrientSummary(state: TrendsUiState): String? {
     return "${state.chronicallyMissed} of ${state.heatmap.size} missed"
 }
 
+/**
+ * The nutrient you fall short of most often, which is what this card exists
+ * to find.
+ *
+ * It used to read "Days logged 12 of 30" — true, and now said above
+ * every card by WindowCoverage, where it belongs: it was never a fact about
+ * nutrients, and it was occupying the loudest line on the one section whose
+ * whole point is to name a deficiency. The grid is sorted worst-first, so the
+ * finding is simply its first row.
+ */
 private fun nutrientInsight(state: TrendsUiState): ChartInsight? {
     if (state.heatmapLoggedDays == 0) return null
+    val worst = state.heatmap.firstOrNull() ?: return null
+    // Say so when the grid is narrower than the window: the counts below are
+    // out of the days it draws, not out of the whole range.
+    val narrowed = if (state.heatmapDays < state.range.days) {
+        "last ${state.heatmapDays} days of the window"
+    } else null
+    if (worst.missedDays == 0) {
+        return ChartInsight(
+            label = "Nutrients missed",
+            value = "0",
+            unit = "on the days you logged",
+            caption = narrowed,
+            tone = InsightTone.OnTrack,
+        )
+    }
     return ChartInsight(
-        label = "Days logged",
-        value = "${state.heatmapLoggedDays}",
-        unit = "of ${state.heatmapDays}",
-        // Say so when the grid is narrower than the range: a heatmap that
-        // silently meant "last month" while the control read "1Y" would be a
-        // lie of omission, and the grid's own axis labels only name its ends.
-        caption = if (state.heatmapDays < state.range.days) {
-            "grid shows the last ${state.heatmapDays} days"
-        } else null,
+        label = "Short on ${worst.field.label}",
+        value = "${worst.missedDays}",
+        unit = "of ${state.heatmapLoggedDays} logged days",
+        caption = narrowed,
+        // Red only once it is the rule rather than the exception — the same
+        // more-than-half test behind `chronicallyMissed`.
+        tone = if (worst.missedDays * 2 > state.heatmapLoggedDays) {
+            InsightTone.Over
+        } else InsightTone.Neutral,
     )
 }
 
-private fun weightSummary(state: TrendsUiState): String? =
-    state.latestWeightKg?.let { "${kgText(it)} kg now" }
+/** How much variety the window held — the one fact a ranking does not show. */
+private fun foodsSummary(state: TrendsUiState): String? {
+    if (state.distinctFoods == 0) return null
+    return if (state.distinctFoods == 1) "1 food" else "${state.distinctFoods} foods"
+}
+
+/**
+ * How concentrated the window was: what the top few foods came to.
+ *
+ * This is the finding the section exists for. "2 981 kcal avg" on the card
+ * above is made of something, and on most people's weeks a short list of it is
+ * most of the total — which is the sentence worth printing loudly, because
+ * it is the one that tells you where a change would actually land.
+ */
+private fun foodsInsight(state: TrendsUiState): ChartInsight? {
+    if (state.topFoods.isEmpty() || state.windowCalories <= 0.0) return null
+    val top = state.topFoods.take(TOP_FOODS_HEADLINE)
+    val share = top.sumOf { it.calories } / state.windowCalories
+    return ChartInsight(
+        label = if (top.size == 1) "Your one food" else "Top ${top.size} foods",
+        value = "${(share * 100).roundToInt()}",
+        unit = "%",
+        caption = "of the calories you logged",
+    )
+}
+
+private fun weightSummary(state: TrendsUiState): String? = state.latestWeightKg?.let {
+    "${kgText(it)} kg" + if (state.isCurrent) " now" else ""
+}
 
 /** Average time of the last meal, and how many nights ran late. */
 private fun timingInsight(state: TrendsUiState): ChartInsight? {
@@ -406,7 +563,7 @@ private fun paceInsight(state: TrendsUiState): ChartInsight {
         )
     val close = abs(pace - plan) <= 0.15
     return ChartInsight(
-        label = "At this pace",
+        label = if (state.isCurrent) "At this pace" else "At that pace",
         value = signedKg(pace),
         unit = "kg / week",
         caption = "plan ${signedKg(plan)} kg / week",

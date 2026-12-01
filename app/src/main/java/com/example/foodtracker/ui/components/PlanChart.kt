@@ -45,6 +45,11 @@ import java.util.Locale
  * The [plan] is a dashed line (it exists from day one, so the chart is never
  * empty); [actual] is the solid line with dots for the days you logged. The
  * stretch after [today] is shaded — that part is forecast.
+ *
+ * [today] is null when the window being drawn has already finished, which is
+ * what Trends passes once you step back a period: there is no forecast on a
+ * fortnight that is over, and a marker clamped to the right edge would read as
+ * "today" on a chart ending in September.
  */
 @Composable
 fun PlanChart(
@@ -52,7 +57,7 @@ fun PlanChart(
     plan: List<Pair<Long, Double>>,
     start: Long,
     end: Long,
-    today: Long,
+    today: Long?,
     color: Color,
     unit: String,
     modifier: Modifier = Modifier,
@@ -78,7 +83,11 @@ fun PlanChart(
             val lo = values.min()
             val hi = values.max()
             val pad = ((hi - lo) * 0.15).coerceAtLeast(if (hi > 100) 50.0 else 0.5)
-            val minV = lo - pad
+            // Headroom below the lowest point, but never through zero when the
+            // series cannot go there: a calories axis labelled "−294" is a
+            // quantity that does not exist. Weight sits far from zero, so its
+            // padding is untouched.
+            val minV = (lo - pad).let { if (lo >= 0.0) it.coerceAtLeast(0.0) else it }
             val maxV = hi + pad
             val w = size.width
             val h = size.height
@@ -96,14 +105,16 @@ fun PlanChart(
                 val ty = if (gy == 0f) 2.dp.toPx() else gy - layout.size.height - 2.dp.toPx()
                 drawText(layout, topLeft = Offset(w - layout.size.width - 2.dp.toPx(), ty))
             }
-            // The forecast zone.
-            val tx = x(today)
-            drawRect(future, topLeft = Offset(tx, 0f), size = Size(w - tx, h))
-            drawLine(
-                marker.copy(alpha = 0.5f), Offset(tx, 0f), Offset(tx, h),
-                strokeWidth = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())),
-            )
+            // The forecast zone, on a window that still has one.
+            if (today != null) {
+                val tx = x(today)
+                drawRect(future, topLeft = Offset(tx, 0f), size = Size(w - tx, h))
+                drawLine(
+                    marker.copy(alpha = 0.5f), Offset(tx, 0f), Offset(tx, h),
+                    strokeWidth = 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())),
+                )
+            }
 
             if (plan.size >= 2) {
                 val p = Path()
@@ -140,8 +151,10 @@ fun PlanChart(
         Box(Modifier.fillMaxWidth()) {
             Text(DateUtil.shortDate(start), style = AppText.eyebrow, color = marker, modifier = Modifier.align(Alignment.CenterStart))
             // Under the dashed marker, wherever today falls on the axis.
-            val f = ((today - start).toFloat() / (end - start).coerceAtLeast(1)).coerceIn(0f, 1f)
-            Text("Today", style = AppText.eyebrow, color = scheme.onSurface, modifier = Modifier.align(BiasAlignment(f * 2f - 1f, 0f)))
+            if (today != null) {
+                val f = ((today - start).toFloat() / (end - start).coerceAtLeast(1)).coerceIn(0f, 1f)
+                Text("Today", style = AppText.eyebrow, color = scheme.onSurface, modifier = Modifier.align(BiasAlignment(f * 2f - 1f, 0f)))
+            }
             Text(DateUtil.shortDate(end), style = AppText.eyebrow, color = marker, modifier = Modifier.align(Alignment.CenterEnd))
         }
         Spacer(Modifier.height(Spacing.s))
@@ -153,10 +166,12 @@ fun PlanChart(
             Box(Modifier.width(14.dp).height(2.dp).background(planColor))
             Spacer(Modifier.width(Spacing.xs + 2.dp))
             Text(planLabel, style = AppText.bodyS, color = marker)
-            Spacer(Modifier.width(Spacing.l))
-            Box(Modifier.size(width = 14.dp, height = 10.dp).background(future))
-            Spacer(Modifier.width(Spacing.xs + 2.dp))
-            Text("Ahead", style = AppText.bodyS, color = marker)
+            if (today != null) {
+                Spacer(Modifier.width(Spacing.l))
+                Box(Modifier.size(width = 14.dp, height = 10.dp).background(future))
+                Spacer(Modifier.width(Spacing.xs + 2.dp))
+                Text("Ahead", style = AppText.bodyS, color = marker)
+            }
         }
     }
 }

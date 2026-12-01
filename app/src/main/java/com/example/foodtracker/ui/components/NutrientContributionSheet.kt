@@ -247,7 +247,14 @@ fun NutrientContributionContent(
             } else {
                 val barColor = field.color()
                 items(contributions, key = { it.name }) { c ->
-                    ContributionRow(c, field.unit.symbol, barColor)
+                    ContributionRow(
+                        name = c.name,
+                        value = c.amount,
+                        unit = field.unit.symbol,
+                        share = c.shareOfTotal,
+                        color = barColor,
+                        detail = c.detail,
+                    )
                 }
             }
 
@@ -267,43 +274,6 @@ fun NutrientContributionContent(
                 }
             }
         }
-    }
-}
-
-/** Name / grams / amount / share% / meter. The share meter is what makes the ranking legible. */
-@Composable
-private fun ContributionRow(c: NutrientContribution, unit: String, color: Color) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.s)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    c.name,
-                    style = AppText.titleM,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                Text(
-                    c.detail,
-                    style = AppText.bodyS,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.width(Spacing.inCard))
-            Column(horizontalAlignment = Alignment.End) {
-                ValueText(c.amount, unit)
-                Text(
-                    "${(c.shareOfTotal * 100).roundToInt()}%",
-                    style = AppText.bodyS,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Spacer(Modifier.height(Spacing.s))
-        Meter(fraction = c.shareOfTotal, color = color)
     }
 }
 
