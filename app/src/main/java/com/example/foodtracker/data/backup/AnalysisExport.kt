@@ -53,6 +53,13 @@ data class AnalysisWindow(
 ) {
     val days: Int get() = (endEpochDay - startEpochDay + 1).toInt()
 
+    /**
+     * [days] with its noun — "11 days", and "1 day" when the window is a
+     * single date. Here rather than at the call sites because both the picker
+     * and the row caption say it, and "1 days" shipped from one of them.
+     */
+    val daysLabel: String get() = if (days == 1) "1 day" else "$days days"
+
     companion object {
         private val LABEL_FULL = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
         private val LABEL_SHORT = DateTimeFormatter.ofPattern("d MMM", Locale.US)

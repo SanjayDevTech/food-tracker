@@ -110,6 +110,23 @@ class AnalysisWindowTest {
         assertEquals(custom.label, custom.inlineLabel)
     }
 
+    /**
+     * "1 days" is what the picker read the first time a single date was
+     * chosen on it, which is the only way this ever goes wrong.
+     */
+    @Test
+    fun `one day is a day, not days`() {
+        assertEquals(
+            "1 day",
+            AnalysisWindow.custom(day(2026, 11, 3), day(2026, 11, 3), today).daysLabel,
+        )
+        assertEquals(
+            "11 days",
+            AnalysisWindow.custom(day(2026, 11, 10), day(2026, 11, 20), today).daysLabel,
+        )
+        assertEquals("7 days", AnalysisRange.Week.window(today).daysLabel)
+    }
+
     /** The tag lands in a filename, so it must carry nothing a file system minds. */
     @Test
     fun `the file tag is filename-safe`() {

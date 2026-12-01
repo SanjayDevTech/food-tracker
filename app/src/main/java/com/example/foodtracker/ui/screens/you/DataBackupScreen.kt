@@ -29,17 +29,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DatePickerDefaults
-import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -55,13 +52,15 @@ import com.example.foodtracker.data.backup.AnalysisRange
 import com.example.foodtracker.data.backup.AnalysisWindow
 import com.example.foodtracker.data.backup.LocalBackup
 import com.example.foodtracker.ui.appViewModel
+import com.example.foodtracker.ui.components.DayRange
 import com.example.foodtracker.ui.components.ExclusiveButtonGroup
+import com.example.foodtracker.ui.components.RangeCalendar
+import com.example.foodtracker.ui.components.afterTap
 import com.example.foodtracker.ui.components.atoms.AppDivider
 import com.example.foodtracker.ui.components.atoms.AppOutlinedButton
 import com.example.foodtracker.ui.components.atoms.LocalBehind
 import com.example.foodtracker.ui.components.atoms.AppTextButton
 import com.example.foodtracker.ui.components.atoms.ConfirmDialog
-import com.example.foodtracker.ui.components.atoms.deviceLocale
 import com.example.foodtracker.ui.components.atoms.AppTopBar
 import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.components.atoms.Section
@@ -71,7 +70,6 @@ import com.example.foodtracker.ui.theme.Spacing
 import com.example.foodtracker.util.DateUtil
 import java.text.DateFormat
 import java.text.SimpleDateFormat
-import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
@@ -449,52 +447,41 @@ fun DataBackupScreen(onBack: () -> Unit) {
     }
 }
 
-private const val MS_PER_DAY = 86_400_000L
-
 /**
- * Which end of the range the calendar is pointed at.
+ * How far back the calendar offers to go.
  *
- * The name doubles as the label on the switch, so it is spelled the way it
- * should read there rather than made presentable later.
+ * Material's own pickers offer 1900 to 2100, which is two centuries of years
+ * that cannot hold a meal — nothing in the diary is older than the install.
+ * Twenty years is longer than any phone keeps a food diary, and short enough
+ * that the year menu is one screen with no scrolling.
  */
-private enum class RangeEnd(val label: String) { From("From"), To("To") }
+private const val YEARS_BACK = 20L
 
 /**
- * Two dates for a custom export window: one month at a time, one end at a time.
+ * Two dates for a custom export window, on one calendar, a month at a time.
  *
- * The first cut used Material's `DateRangePicker`, which is the obvious
- * component for a range and the wrong one here. It is one vertical list of
- * every month in the year range, with no paging and no way to jump a year, so
- * reaching last September meant flicking past everything in between. The
- * plain [DatePicker] — the one this app already uses to jump to a day on
- * Today — pages a month at a time and has a year menu, which makes any date
- * two taps away. The export dialog stops being the one place in the app with
- * a different calendar.
+ * Neither Material picker does this. `DateRangePicker` has the two ends and
+ * the band but renders every month of its year range into one `LazyColumn` —
+ * no arrows, no year menu, and the scrolling is not a setting that can be
+ * turned off. `DatePicker` pages by month and has the year menu but holds one
+ * date, which forces the range into two turns at the calendar and gives up
+ * showing the span. [RangeCalendar] is the corner neither covers, so the
+ * dialog keeps Material's container and brings its own grid.
  *
- * The cost is that one calendar cannot hold two dates, so the ends take
- * turns. The switch above the grid says which end the calendar is about to
- * change and carries the other end's date while you work — the same answer
- * `TimePickerDialog` gives to the same question. The readout underneath says
- * what the shaded band between two dates used to say, plus the day count,
- * which is the number people actually choose by.
+ * It stays in Material's [DatePickerDialog] rather than the `AlertDialog` the
+ * app's other dialogs use, for one measurable reason: that container is a
+ * fixed 360dp wide, which leaves 48dp a column after the padding, where the
+ * platform dialog an `AlertDialog` gets is around 320dp and leaves 38dp. The
+ * house dialog would cost every day on the calendar a quarter of its touch
+ * target.
  *
- * Choosing a start when there is no end yet moves on to the end. Reopening a
- * range that already has both stays put, because then you came to change one
- * date and not to re-enter both.
+ * Days after today are dim and ignore taps: there are no logs in the future,
+ * so offering them would promise an export that comes back empty.
+ * [AnalysisWindow.custom] clamps anyway, because this is the UI's opinion and
+ * that is the rule.
  *
- * All of it goes in Material's own `title` and `headline` slots. Laid out in
- * a Column beside the picker instead, it was squeezed to nothing the moment
- * the calendar filled the dialog; these are the slots Material measures, so
- * only the typography is ours.
- *
- * Future dates are unselectable rather than merely clamped afterwards: there
- * are no logs past today, so offering them would promise an export that comes
- * back empty. [AnalysisWindow.custom] clamps anyway, because this is the UI's
- * opinion and that is the rule. It also swaps a reversed pair, which is why
- * the end may be picked before the start.
- *
- * Confirm stays disabled until both ends exist. Exporting a half-finished
- * range would silently mean "one day" when the user had not finished saying
+ * Confirm stays disabled until the second end exists. Exporting a range with
+ * one end would silently mean "one day" when the user had not finished saying
  * what they meant.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -508,137 +495,62 @@ private fun AnalysisRangeDialog(
     val haptics = rememberAppHaptics()
     val scheme = MaterialTheme.colorScheme
     val today = remember { DateUtil.todayEpochDay() }
-    val notInTheFuture = remember(today) {
-        object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis / MS_PER_DAY <= today
-        }
+    val earliest = remember(today) {
+        DateUtil.epochDayToDate(today).minusYears(YEARS_BACK).toEpochDay()
     }
-    // Material offers years to 2100 by default. Every date in them is already
-    // unselectable, so the year menu would be mostly rows that do nothing.
-    val years = remember(today) {
-        DatePickerDefaults.YearRange.first..DateUtil.epochDayToDate(today).year
-    }
-    // A state each, so switching to the end date opens on the end date's
-    // month instead of dragging the start's month across with it.
-    val fromState = rememberDatePickerState(
-        initialSelectedDateMillis = initialStart?.times(MS_PER_DAY),
-        initialDisplayedMonthMillis = (initialStart ?: today) * MS_PER_DAY,
-        yearRange = years,
-        selectableDates = notInTheFuture,
-    )
-    val toState = rememberDatePickerState(
-        initialSelectedDateMillis = initialEnd?.times(MS_PER_DAY),
-        initialDisplayedMonthMillis = (initialEnd ?: today) * MS_PER_DAY,
-        yearRange = years,
-        selectableDates = notInTheFuture,
-    )
-    var editing by remember { mutableStateOf(RangeEnd.From) }
+    var range by remember { mutableStateOf(initialStart?.let { DayRange(it, initialEnd) }) }
 
-    val start = fromState.selectedDateMillis
-    val end = toState.selectedDateMillis
-    LaunchedEffect(start) {
-        if (start != null && toState.selectedDateMillis == null) {
-            // On the start's month, not on today's. A range inside a single
-            // month is the common case, and the end state left where it
-            // opened would make you page back to the month you just left.
-            toState.displayedMonthMillis = start
-            editing = RangeEnd.To
-        }
-    }
-
-    val chosen = if (start != null && end != null) {
-        AnalysisWindow.custom(start / MS_PER_DAY, end / MS_PER_DAY, today)
-    } else {
-        null
-    }
-    val locale = deviceLocale()
-    val dayMonth = remember(locale) { DateTimeFormatter.ofPattern("d MMM", locale) }
-    // An end with no date yet is just its name: "To —" would be clutter where
-    // the empty half of the switch already reads as the thing still to do.
-    val switchLabel: (RangeEnd) -> String = { which ->
-        val millis = if (which == RangeEnd.From) start else end
-        millis?.let { "${which.label} ${dayMonth.format(DateUtil.epochDayToDate(it / MS_PER_DAY))}" }
-            ?: which.label
-    }
+    val picked = range
+    val chosen = picked?.end?.let { AnalysisWindow.custom(picked.start, it, today) }
 
     DatePickerDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(Radius.lg),
-        colors = inkDatePickerColors(),
+        colors = DatePickerDefaults.colors(containerColor = scheme.surfaceContainer),
         confirmButton = {
             AppButton(
                 text = "Use range",
                 enabled = chosen != null,
                 onClick = {
-                    if (start != null && end != null) {
+                    if (picked?.end != null) {
                         haptics.confirm()
-                        onConfirm(start / MS_PER_DAY, end / MS_PER_DAY)
+                        onConfirm(picked.start, picked.end)
                     }
                 },
             )
         },
         dismissButton = { AppTextButton(text = "Cancel", onClick = onDismiss) },
     ) {
-        // The switch sits on a `softFill` track, and `softFill` cannot tell it
-        // is on a dialog rather than on the canvas unless somebody says so —
-        // see TimePickerDialog, where that cost the clock its dial.
+        // The year pills and the picker's own controls sit on `softFill`, and
+        // `softFill` cannot tell it is on a dialog rather than on the canvas
+        // unless somebody says so — see TimePickerDialog, where that cost the
+        // clock its dial.
         CompositionLocalProvider(LocalBehind provides scheme.surfaceContainer) {
-            DatePicker(
-                state = if (editing == RangeEnd.From) fromState else toState,
-                title = {
-                    Text(
-                        "Pick dates",
-                        style = AppText.titleL,
-                        modifier = Modifier.padding(start = Spacing.l, top = Spacing.l),
-                    )
-                },
-                headline = {
-                    Column(Modifier.padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.s)) {
-                        ExclusiveButtonGroup(
-                            options = RangeEnd.entries,
-                            selected = editing,
-                            onSelect = { editing = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = switchLabel,
-                        )
-                        Spacer(Modifier.height(Spacing.s))
-                        Text(
-                            when {
-                                chosen != null -> "${chosen.label} \u00b7 ${chosen.days} days"
-                                start != null -> "Now tap the last day."
-                                end != null -> "Now tap the first day."
-                                else -> "Tap the first day, then the last."
-                            },
-                            style = AppText.bodyS,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                // Material would put its text-entry toggle in this same row,
-                // squeezing the switch that says which date you are changing.
-                showModeToggle = false,
-                colors = inkDatePickerColors(),
-            )
+            Column(Modifier.padding(horizontal = Spacing.l).padding(top = Spacing.l)) {
+                Text("Pick dates", style = AppText.titleL, color = scheme.onSurface)
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    // The day count is the number people are choosing by, and
+                    // the one Material's headline never shows.
+                    when {
+                        chosen != null -> "${chosen.label} \u00b7 ${chosen.daysLabel}"
+                        picked != null -> "Now tap the last day."
+                        else -> "Tap the first day, then the last."
+                    },
+                    style = AppText.bodyS,
+                    color = scheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(Spacing.l))
+                RangeCalendar(
+                    range = range,
+                    onTapDay = { range = range.afterTap(it) },
+                    firstSelectableDay = earliest,
+                    lastSelectableDay = today,
+                )
+            }
         }
     }
 }
-
-/**
- * Two corrections to Material's defaults. The rest of the picker is already ink.
- *
- * The selected day, today's ring and the selected year all resolve to
- * `primary` out of the box, which is this app's ink, so they are not restated
- * here. What is wrong by default is the container — `surfaceContainerHigh`,
- * where every other dialog in the app sits on `surfaceContainer` — and the
- * weekday letters, which come out at full-strength `onSurface` and shout as
- * loudly as the dates under them (house rule 2: the label is the quiet half).
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun inkDatePickerColors() = DatePickerDefaults.colors(
-    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-    weekdayContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-)
 
 /**
  * Where snapshots land, and the two ways to change that.
@@ -742,7 +654,7 @@ private fun analysisExportFilename(window: AnalysisWindow): String {
 private fun customCaption(start: Long?, end: Long?): String =
     if (start != null && end != null) {
         val window = AnalysisWindow.custom(start, end)
-        "${window.label} \u00b7 ${window.days} days"
+        "${window.label} \u00b7 ${window.daysLabel}"
     } else {
         "Pick a start and end date"
     }
