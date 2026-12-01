@@ -26,14 +26,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.foodtracker.data.backup.AnalysisRange
+import com.example.foodtracker.data.backup.AnalysisWindow
 import com.example.foodtracker.data.backup.LocalBackup
 import com.example.foodtracker.ui.appViewModel
 import com.example.foodtracker.ui.components.ExclusiveButtonGroup
@@ -57,6 +62,7 @@ import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.components.atoms.Section
 import com.example.foodtracker.ui.theme.AppText
 import com.example.foodtracker.ui.theme.Spacing
+import com.example.foodtracker.util.DateUtil
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -116,10 +122,28 @@ fun DataBackupScreen(onBack: () -> Unit) {
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let { vm.importFrom(it) } }
 
-    var analysisRange by remember { mutableStateOf(AnalysisRange.Week) }
+    // null selection = the custom row. Kept as "which preset" plus "are we on
+    // custom" rather than one sealed value, so switching to Custom and back
+    // does not forget the dates already picked.
+    var analysisPreset by remember { mutableStateOf(AnalysisRange.Week) }
+    var analysisCustom by remember { mutableStateOf(false) }
+    var customStart by remember { mutableStateOf<Long?>(null) }
+    var customEnd by remember { mutableStateOf<Long?>(null) }
+    var pickingDates by remember { mutableStateOf(false) }
+
+    val analysisWindow: AnalysisWindow? = remember(analysisPreset, analysisCustom, customStart, customEnd) {
+        if (!analysisCustom) {
+            analysisPreset.window()
+        } else {
+            val from = customStart
+            val to = customEnd
+            if (from != null && to != null) AnalysisWindow.custom(from, to) else null
+        }
+    }
+
     val analysisExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri -> uri?.let { vm.exportAnalysisLogs(it, analysisRange) } }
+    ) { uri -> uri?.let { target -> analysisWindow?.let { vm.exportAnalysisLogs(target, it) } } }
 
     val folderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
@@ -341,20 +365,32 @@ fun DataBackupScreen(onBack: () -> Unit) {
                     )
                     Spacer(Modifier.height(Spacing.l))
                     OptionList(
-                        options = AnalysisRange.entries,
-                        selected = analysisRange,
-                        onSelect = { analysisRange = it },
-                        caption = { "${it.days} days of meals" },
-                        label = { it.label },
+                        options = AnalysisRange.entries + null,
+                        selected = if (analysisCustom) null else analysisPreset,
+                        onSelect = { choice ->
+                            analysisCustom = choice == null
+                            if (choice == null) pickingDates = true else analysisPreset = choice
+                        },
+                        caption = {
+                            it?.let { range -> "${range.days} days of meals" }
+                                ?: customCaption(customStart, customEnd)
+                        },
+                        label = { it?.label ?: "Custom range" },
                     )
                     Spacer(Modifier.height(Spacing.l))
                     AppOutlinedButton(
-                        text = "Export logs (${analysisRange.label.lowercase()})",
+                        // Disabled rather than hidden while Custom has no dates
+                        // yet: the button staying put is what makes it obvious
+                        // the picker is the missing step.
+                        text = analysisWindow?.let { "Export logs (${it.inlineLabel})" }
+                            ?: "Pick dates to export",
                         onClick = {
                             haptics.light()
-                            analysisExportLauncher.launch(analysisExportFilename(analysisRange))
+                            analysisWindow?.let {
+                                analysisExportLauncher.launch(analysisExportFilename(it))
+                            }
                         },
-                        enabled = !state.busy,
+                        enabled = !state.busy && analysisWindow != null,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -380,6 +416,77 @@ fun DataBackupScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (pickingDates) {
+        AnalysisRangeDialog(
+            initialStart = customStart,
+            initialEnd = customEnd,
+            onDismiss = {
+                pickingDates = false
+                // Backing out with nothing chosen would leave Custom selected
+                // and the export button dead, with no hint why. Fall back to
+                // the preset instead.
+                if (customStart == null || customEnd == null) analysisCustom = false
+            },
+            onConfirm = { start, end ->
+                customStart = start
+                customEnd = end
+                analysisCustom = true
+                pickingDates = false
+            },
+        )
+    }
+}
+
+private const val MS_PER_DAY = 86_400_000L
+
+/**
+ * Two dates for a custom export window.
+ *
+ * Future dates are unselectable rather than merely clamped afterwards: there
+ * are no logs past today, so offering them would promise an export that comes
+ * back empty. [AnalysisWindow.custom] clamps anyway, because this is the UI's
+ * opinion and that is the rule.
+ *
+ * Confirm stays disabled until both ends exist. Material's range picker is
+ * happy to report a start with no end, and exporting that would silently mean
+ * "one day" when the user had not finished saying what they meant.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AnalysisRangeDialog(
+    initialStart: Long?,
+    initialEnd: Long?,
+    onDismiss: () -> Unit,
+    onConfirm: (Long, Long) -> Unit,
+) {
+    val today = remember { DateUtil.todayEpochDay() }
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = initialStart?.times(MS_PER_DAY),
+        initialSelectedEndDateMillis = initialEnd?.times(MS_PER_DAY),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis / MS_PER_DAY <= today
+        },
+    )
+    val start = state.selectedStartDateMillis
+    val end = state.selectedEndDateMillis
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            AppTextButton(
+                text = "Use range",
+                enabled = start != null && end != null,
+                onClick = {
+                    if (start != null && end != null) {
+                        onConfirm(start / MS_PER_DAY, end / MS_PER_DAY)
+                    }
+                },
+            )
+        },
+        dismissButton = { AppTextButton(text = "Cancel", onClick = onDismiss) },
+    ) {
+        DateRangePicker(state = state, showModeToggle = false)
     }
 }
 
@@ -476,10 +583,19 @@ private fun defaultExportFilename(): String {
     return "foodtracker-$stamp.json"
 }
 
-private fun analysisExportFilename(range: AnalysisRange): String {
+private fun analysisExportFilename(window: AnalysisWindow): String {
     val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-    return "foodtracker-log-${range.fileTag}-$stamp.json"
+    return "foodtracker-log-${window.fileTag}-$stamp.json"
 }
+
+/** The custom row's second line: the dates once both are picked, else the ask. */
+private fun customCaption(start: Long?, end: Long?): String =
+    if (start != null && end != null) {
+        val window = AnalysisWindow.custom(start, end)
+        "${window.label} \u00b7 ${window.days} days"
+    } else {
+        "Pick a start and end date"
+    }
 
 private fun humanReadableSize(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"

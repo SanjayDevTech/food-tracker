@@ -1,15 +1,97 @@
 package com.example.foodtracker.data.backup
 
+import com.example.foodtracker.util.DateUtil
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.serialization.Serializable
 
 /**
  * How far back a [AnalysisExport] reaches. Kept small and human-labelled so the
  * Profile UI can offer them directly.
+ *
+ * These are shortcuts, not the whole story: each one resolves to an
+ * [AnalysisWindow], which is what the export actually works in. A window the
+ * user picked by hand is the same kind of thing, so it travels the same path.
  */
 enum class AnalysisRange(val days: Int, val label: String, val fileTag: String) {
     Week(7, "Last week", "1w"),
     Month(30, "Last month", "1m"),
-    ThreeMonths(90, "Last 3 months", "3m"),
+    ThreeMonths(90, "Last 3 months", "3m");
+
+    /** The dates this preset means, counted back from [today] inclusive. */
+    fun window(today: Long = DateUtil.todayEpochDay()): AnalysisWindow =
+        AnalysisWindow(today - days + 1, today, label, fileTag, label.lowercase(Locale.US))
+}
+
+/**
+ * The two dates an export actually reads between, and how to name them.
+ *
+ * This exists so a preset and a hand-picked range are the same object by the
+ * time anything acts on them. [AnalysisRange] used to be passed all the way
+ * down to the database query, which meant "how far back" and "which dates"
+ * were the same question — fine while every answer was "N days ending today",
+ * and an obstacle the moment one of them was not.
+ *
+ * Both ends are inclusive: a window over a single day covers that day.
+ */
+data class AnalysisWindow(
+    val startEpochDay: Long,
+    val endEpochDay: Long,
+    /** Shown on the button, and written into the export for the AI to read. */
+    val label: String,
+    /** Goes in the filename, so it has to survive a file system: no spaces or slashes. */
+    val fileTag: String,
+    /**
+     * [label] as it reads inside a sentence — "Export logs (last week)".
+     *
+     * A preset's name lowercases cleanly; a date range does not, because
+     * "10 nov" is not how a month is spelled. Carried rather than computed so
+     * every caller gets the right casing without having to know which kind of
+     * window it is holding.
+     */
+    val inlineLabel: String = label,
+) {
+    val days: Int get() = (endEpochDay - startEpochDay + 1).toInt()
+
+    companion object {
+        private val LABEL_FULL = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
+        private val LABEL_SHORT = DateTimeFormatter.ofPattern("d MMM", Locale.US)
+        private val TAG = DateTimeFormatter.ofPattern("yyyyMMdd", Locale.US)
+
+        /**
+         * A window from two dates the user picked, in either order.
+         *
+         * Nothing here rejects input. A reversed pair is swapped, because
+         * dragging a range backwards is a way of saying the same thing rather
+         * than a mistake worth an error message. The end is clamped to [today]
+         * since there are no logs in the future, and the start is then pulled
+         * back to meet it, so a range picked entirely in the future collapses
+         * to today rather than inverting.
+         */
+        fun custom(
+            firstEpochDay: Long,
+            secondEpochDay: Long,
+            today: Long = DateUtil.todayEpochDay(),
+        ): AnalysisWindow {
+            val end = minOf(maxOf(firstEpochDay, secondEpochDay), today)
+            val start = minOf(minOf(firstEpochDay, secondEpochDay), end)
+            return AnalysisWindow(start, end, label(start, end), tag(start, end))
+        }
+
+        /** "12 Oct – 3 Nov 2026", dropping what both ends already agree on. */
+        private fun label(start: Long, end: Long): String {
+            val from = DateUtil.epochDayToDate(start)
+            val to = DateUtil.epochDayToDate(end)
+            if (start == end) return LABEL_FULL.format(from)
+            val fromText =
+                if (from.year == to.year) LABEL_SHORT.format(from) else LABEL_FULL.format(from)
+            return "$fromText \u2013 ${LABEL_FULL.format(to)}"
+        }
+
+        private fun tag(start: Long, end: Long): String =
+            TAG.format(DateUtil.epochDayToDate(start)) + "-" +
+                TAG.format(DateUtil.epochDayToDate(end))
+    }
 }
 
 /**

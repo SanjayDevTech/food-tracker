@@ -124,15 +124,18 @@ class BackupManager(
     // ─── AI-analysis log export ───────────────────────────────────────────
 
     /**
-     * Build a compact, self-describing snapshot of the user's food logs over the
-     * last [range] days — foods de-duplicated into a reference map, zero
-     * nutrients dropped, numbers rounded — for handing to an external AI. See
+     * Build a compact, self-describing snapshot of the user's food logs across
+     * [window] — foods de-duplicated into a reference map, zero nutrients
+     * dropped, numbers rounded — for handing to an external AI. See
      * [AnalysisExport]. Read-only; never written back to the DB.
+     *
+     * The window arrives already resolved, so this does not care whether the
+     * user tapped "Last week" or picked two dates off a calendar.
      */
-    suspend fun buildAnalysisExport(range: AnalysisRange): AnalysisExport = withContext(Dispatchers.IO) {
+    suspend fun buildAnalysisExport(window: AnalysisWindow): AnalysisExport = withContext(Dispatchers.IO) {
         val today = DateUtil.todayEpochDay()
-        val start = today - range.days + 1
-        val end = today
+        val start = window.startEpochDay
+        val end = window.endEpochDay
 
         val profile = profileStore.profile.first()
         val goals = GoalCalculator.goalsFor(profile)
@@ -179,10 +182,10 @@ class BackupManager(
                 "missing ones were 0. `brand` is present only when the food " +
                 "carries one.",
             range = AnalysisRangeInfo(
-                label = range.label,
+                label = window.label,
                 startDate = DateUtil.epochDayToDate(start).toString(),
                 endDate = DateUtil.epochDayToDate(end).toString(),
-                days = range.days,
+                days = window.days,
                 entries = logs.size,
                 distinctFoods = foods.size,
             ),
@@ -211,8 +214,8 @@ class BackupManager(
      * Serialise a [buildAnalysisExport] to the user-picked [target] URI.
      * Returns the number of log entries written so the caller can confirm it.
      */
-    suspend fun exportAnalysisTo(target: Uri, range: AnalysisRange): Result<Int> = runCatching {
-        val payload = buildAnalysisExport(range)
+    suspend fun exportAnalysisTo(target: Uri, window: AnalysisWindow): Result<Int> = runCatching {
+        val payload = buildAnalysisExport(window)
         withContext(Dispatchers.IO) {
             context.contentResolver.openOutputStream(target, "w").use { stream ->
                 requireNotNull(stream) { "Cannot open output stream for $target" }

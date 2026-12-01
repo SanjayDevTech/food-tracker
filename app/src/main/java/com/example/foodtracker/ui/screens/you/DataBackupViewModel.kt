@@ -4,7 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.foodtracker.data.ProfileStore
-import com.example.foodtracker.data.backup.AnalysisRange
+import com.example.foodtracker.data.backup.AnalysisWindow
 import com.example.foodtracker.data.backup.BackupManager
 import com.example.foodtracker.data.backup.BackupScheduler
 import com.example.foodtracker.data.backup.LocalBackup
@@ -107,14 +107,14 @@ class DataBackupViewModel(
     }
 
     /** Export just the food logs (compact, foods de-duplicated) for AI analysis. */
-    fun exportAnalysisLogs(uri: Uri, range: AnalysisRange) {
+    fun exportAnalysisLogs(uri: Uri, window: AnalysisWindow) {
         viewModelScope.launch {
             _busy.update { true }
-            val result = backupManager.exportAnalysisTo(uri, range)
+            val result = backupManager.exportAnalysisTo(uri, window)
             _busy.update { false }
             _message.update {
                 result.fold(
-                    onSuccess = { count -> "Exported $count log entries (${range.label.lowercase()})." },
+                    onSuccess = { count -> "Exported $count log entries (${window.inlineLabel})." },
                     onFailure = { "Export failed: ${it.message ?: "unknown error"}" },
                 )
             }
