@@ -350,14 +350,14 @@ fun DataBackupScreen(onBack: () -> Unit) {
                         // files the old install wrote, so its backups vanish
                         // from here although they are still on the phone.
                         // Picking the folder grants access to them again.
-                        Spacer(Modifier.height(Spacing.l))
-                        Text(
-                            "Backups from before a reinstall?",
-                            style = AppText.bodyS,
-                            color = scheme.onSurfaceVariant,
-                        )
+                        // Worded so it is true for everyone, since the app
+                        // can't tell a reinstall from a first install: the
+                        // same row serves a backup copied from another phone.
+                        // It opens at Download/FoodTracker, so after a
+                        // reinstall it's one tap.
+                        Spacer(Modifier.height(Spacing.s))
                         AppTextButton(
-                            text = "Choose the FoodTracker folder",
+                            text = "Have a backup file? Choose its folder",
                             onClick = {
                                 haptics.light()
                                 folderLauncher.launch(DOWNLOADS_BACKUP_FOLDER)
