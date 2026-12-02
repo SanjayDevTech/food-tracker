@@ -1,5 +1,6 @@
 package com.example.foodtracker.ui.components.serving
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -132,7 +133,10 @@ internal fun SheetFooter(
             .padding(top = Spacing.s, bottom = Spacing.s),
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
-        AmountControls(food, variant, servings, onVariantChange, onServingsChange)
+        // False while the typed grams can't be logged (blank, or under the
+        // minimum): the button would otherwise log the last valid amount.
+        var gramsValid by remember { mutableStateOf(true) }
+        AmountControls(food, variant, servings, onVariantChange, onServingsChange) { gramsValid = it }
         if (showMeal || eatenAt != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 if (showMeal) MealTile(meal, onMealChange)
@@ -142,7 +146,7 @@ internal fun SheetFooter(
         AppButton(
             text = confirmText,
             onClick = onConfirm,
-            enabled = confirmEnabled,
+            enabled = confirmEnabled && gramsValid,
             modifier = Modifier.fillMaxWidth(),
         )
         if (onDelete != null) {
@@ -167,6 +171,7 @@ private fun AmountControls(
     servings: Double,
     onVariantChange: (ServingVariant) -> Unit,
     onServingsChange: (Double) -> Unit,
+    onGramsValidChange: (Boolean) -> Unit,
 ) {
     val isCustom = variant.isCustomGrams
     val grams = if (isCustom) variant.grams else variant.grams * servings
@@ -220,7 +225,9 @@ private fun AmountControls(
             }
             Column(Modifier.widthIn(min = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (isCustom) {
-                    GramsField(variant.grams, autoFocus = typeGrams) { onVariantChange(customGramsVariant(it)) }
+                    GramsField(variant.grams, autoFocus = typeGrams, onValidChange = onGramsValidChange) {
+                        onVariantChange(customGramsVariant(it))
+                    }
                 } else {
                     Text(quantityText(servings), style = AppText.numberM, color = scheme.onSurface, maxLines = 1)
                 }
@@ -250,7 +257,12 @@ private fun StepButton(icon: ImageVector, description: String, enabled: Boolean,
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GramsField(grams: Double, autoFocus: Boolean, onChange: (Double) -> Unit) {
+private fun GramsField(
+    grams: Double,
+    autoFocus: Boolean,
+    onValidChange: (Boolean) -> Unit,
+    onChange: (Double) -> Unit,
+) {
     // Re-seeded whenever the value changes (typing or a step button), cursor at
     // the end; a cleared field stays empty until a digit arrives.
     var field by remember(grams.toInt()) {
@@ -270,11 +282,19 @@ private fun GramsField(grams: Double, autoFocus: Boolean, onChange: (Double) -> 
         if (imeWasVisible && !imeVisible) focusManager.clearFocus()
         imeWasVisible = imeVisible
     }
+    val valid = field.text.toIntOrNull()?.let { it >= GRAMS_MIN } == true
+    LaunchedEffect(valid) { onValidChange(valid) }
+    DisposableEffect(Unit) { onDispose { onValidChange(true) } }
     LaunchedEffect(focused) {
         if (focused) {
             // After the tap that focused it has placed its cursor.
             delay(SELECT_ALL_DELAY_MS)
             field = field.copy(selection = TextRange(0, field.text.length))
+        } else if (!valid) {
+            // Left blank or too small: show the amount that would be logged
+            // again rather than an empty box beside an enabled button.
+            val t = grams.toInt().toString()
+            field = TextFieldValue(t, TextRange(t.length))
         }
     }
     BasicTextField(

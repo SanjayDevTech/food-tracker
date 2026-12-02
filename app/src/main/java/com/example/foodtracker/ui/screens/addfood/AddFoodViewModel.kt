@@ -29,7 +29,13 @@ data class AddFoodFormState(
     val barcode: String? = null,
     val category: FoodCategory = FoodCategory.Custom,
     val servingGrams: String = "100",
-    val servingLabel: String = "1 serving (100 g)",
+    val servingLabel: String = autoServingLabel("100")!!,
+    /**
+     * The label is still the generated "1 serving (X g)", so it follows the
+     * grams. Turned off as soon as the label is typed over (or an AI result
+     * names the serving), and never touched again after that.
+     */
+    val servingLabelIsAuto: Boolean = true,
     /**
      * Named sizes for this food, when it has them — from the AI autofill or
      * carried over from a scanned product. Empty is the common case and lets
@@ -162,7 +168,7 @@ class AddFoodViewModel(
     }
 
     fun update(transform: (AddFoodFormState) -> AddFoodFormState) {
-        _state.update(transform)
+        _state.update { old -> followServingLabel(old, transform(old)) }
     }
 
     /**
@@ -270,6 +276,7 @@ class AddFoodViewModel(
                 category = result.category,
                 servingGrams = result.servingGrams.formatGrams(),
                 servingLabel = result.servingLabel,
+                servingLabelIsAuto = false,
                 servingVariants = result.servingVariants,
                 basis = NutritionBasis.PerServing,
                 calories = n.calories.formatField(),
@@ -399,6 +406,30 @@ class AddFoodViewModel(
             )
         }
     }
+}
+
+/** "1 serving (30 g)" for grams text "30"; null while the grams don't parse. */
+internal fun autoServingLabel(gramsText: String): String? =
+    gramsText.toDoubleOrNull()?.takeIf { it > 0 }?.let { "1 serving (${it.formatGrams()} g)" }
+
+/**
+ * Keep an auto-generated serving label in step with the grams.
+ *
+ * The label used to be set once to "1 serving (100 g)" and then left, so
+ * changing the grams to 30 saved a food whose serving said 100 g. A label the
+ * user typed is theirs and is never rewritten.
+ */
+internal fun followServingLabel(old: AddFoodFormState, new: AddFoodFormState): AddFoodFormState {
+    if (new.servingLabel != old.servingLabel) {
+        // Typed over: still auto only if what's there now is the auto text.
+        return new.copy(servingLabelIsAuto = new.servingLabel == autoServingLabel(new.servingGrams))
+    }
+    if (new.servingGrams != old.servingGrams && new.servingLabelIsAuto) {
+        // Half-typed grams ("" on the way to "30") leave the label as it was.
+        val label = autoServingLabel(new.servingGrams) ?: return new
+        return new.copy(servingLabel = label)
+    }
+    return new
 }
 
 private fun String.toDoubleOrZero(): Double = this.toDoubleOrNull() ?: 0.0

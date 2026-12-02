@@ -309,9 +309,15 @@ class TrendsViewModel(
         val loggedDays = days.count { (byDay[it]?.calories ?: 0.0) > 0.0 }
         val windowCalories = days.sumOf { byDay[it]?.calories ?: 0.0 }
 
+        // The days the averages are taken over: the window, less today while
+        // it is still being eaten (see [averagingDays]).
+        val avgDays = averagingDays(days, today, live = back == 0) { (byDay[it]?.calories ?: 0.0) > 0.0 }
+        val avgLogged = avgDays.filter { (byDay[it]?.calories ?: 0.0) > 0.0 }
+        val avgCalories = avgLogged.sumOf { byDay[it]?.calories ?: 0.0 }
+
         // ---- Calories --------------------------------------------------
         val calories = days.map { LinePoint(labelFor(it), byDay[it]?.calories ?: 0.0) }
-        val calorieAvg = if (loggedDays > 0) (windowCalories / loggedDays).roundToInt() else 0
+        val calorieAvg = if (avgLogged.isNotEmpty()) (avgCalories / avgLogged.size).roundToInt() else 0
 
         // ---- What you actually ate ---------------------------------------
         val tallies = tallyFoods(priced)
@@ -340,9 +346,7 @@ class TrendsViewModel(
         // ---- Water -----------------------------------------------------
         val waterByDay = water.associate { it.dateEpochDay to it.totalMl }
         val waterPts = days.map { LinePoint(labelFor(it), (waterByDay[it] ?: 0).toDouble()) }
-        val waterAvgMl = if (days.isNotEmpty()) {
-            (days.sumOf { (waterByDay[it] ?: 0).toDouble() } / days.size).roundToInt()
-        } else 0
+        val waterAvgMl = waterAverage(averagingDays(days, today, live = back == 0) { (waterByDay[it] ?: 0) > 0 }, waterByDay)
         // The 7-day card draws bars, so it needs the last seven days whatever
         // the selected range is — see TrendsScreen's water card.
         val waterBars = days.takeLast(7).map {
@@ -365,8 +369,8 @@ class TrendsViewModel(
             ?: (end to profile.weightKg)
         val goalKg = profile.goalWeightKg ?: profile.weightKg.takeIf { profile.goal == Goal.Maintain }
         val weightPlan = planWeightPath(anchor.first, anchor.second, signedRate, goalKg, start, forecastEnd)
-        val pace = if (loggedDays > 0) {
-            paceKgPerWeek(windowCalories / loggedDays, GoalCalculator.tdee(profile))
+        val pace = if (avgLogged.isNotEmpty()) {
+            paceKgPerWeek(avgCalories / avgLogged.size, GoalCalculator.tdee(profile))
         } else null
 
         // ---- Meal timing -------------------------------------------------
@@ -394,9 +398,9 @@ class TrendsViewModel(
             calorieAvg = calorieAvg,
             calorieGoal = goals.calories,
             macroBars = macroBars,
-            macroAvgCarbs = macroBars.averageOf { it.carbs },
-            macroAvgProtein = macroBars.averageOf { it.protein },
-            macroAvgFat = macroBars.averageOf { it.fat },
+            macroAvgCarbs = averageOverLogged(avgLogged, byDay) { it.carbs },
+            macroAvgProtein = averageOverLogged(avgLogged, byDay) { it.protein },
+            macroAvgFat = averageOverLogged(avgLogged, byDay) { it.fat },
             proteinMetDays = proteinMetDays,
             loggedDays = loggedDays,
             topFoods = tallies.take(TOP_FOODS_KEPT),
@@ -417,17 +421,6 @@ class TrendsViewModel(
             waterAvgMl = waterAvgMl,
             waterGoalMl = goals.waterMl,
         )
-    }
-
-    /**
-     * Averages over bars that carry data, not over every bar.
-     *
-     * A fortnight away from the app should not read as "you averaged 90 g of
-     * carbs"; it should read as what you ate on the days you ate.
-     */
-    private fun List<MacroBar>.averageOf(pick: (MacroBar) -> Double): Double {
-        val withData = filter { it.total > 0.0 }
-        return if (withData.isEmpty()) 0.0 else withData.sumOf(pick) / withData.size
     }
 
     private companion object {
@@ -469,23 +462,6 @@ class TrendsViewModel(
          */
         fun bucketSizeFor(range: TrendsRange): Int =
             ((range.days + MACRO_MAX_BARS - 1) / MACRO_MAX_BARS).coerceAtLeast(1)
-
-        fun bucketMacros(
-            days: List<Long>,
-            byDay: Map<Long, Nutrients>,
-            labelFor: (Long) -> String,
-            bucketSize: Int,
-        ): List<MacroBar> = days.chunked(bucketSize).map { bucket ->
-            // Per-day average inside the bucket, so a short trailing bucket is
-            // the same height as a full one rather than a cliff at the edge.
-            val n = bucket.size.toDouble()
-            MacroBar(
-                label = labelFor(bucket.last()),
-                carbs = bucket.sumOf { byDay[it]?.carbs ?: 0.0 } / n,
-                protein = bucket.sumOf { byDay[it]?.protein ?: 0.0 } / n,
-                fat = bucket.sumOf { byDay[it]?.fat ?: 0.0 } / n,
-            )
-        }
 
         /**
          * Every nutrient but calories, scored day by day and sorted worst-first.
@@ -577,3 +553,50 @@ internal fun canStepBack(windowStart: Long, firstLoggedDay: Long?): Boolean =
 
 /** MealTiming.LATE_FROM as an eating-day minute. */
 private val LATE_MINUTE = MealTiming.eatingMinute(MealTiming.LATE_FROM)
+
+/**
+ * Macro bars, one per [bucketSize] days, each the average of the bucket's
+ * logged days.
+ *
+ * Over logged days, not every day: a bucket with two logged days out of
+ * twelve used to be drawn at a sixth of its height, so a week off read as a
+ * week of eating almost nothing. A bucket with nothing logged is empty.
+ */
+internal fun bucketMacros(
+    days: List<Long>,
+    byDay: Map<Long, Nutrients>,
+    labelFor: (Long) -> String,
+    bucketSize: Int,
+): List<MacroBar> = days.chunked(bucketSize).map { bucket ->
+    val logged = bucket.filter { (byDay[it]?.calories ?: 0.0) > 0.0 }
+    MacroBar(
+        label = labelFor(bucket.last()),
+        carbs = averageOverLogged(logged, byDay) { it.carbs },
+        protein = averageOverLogged(logged, byDay) { it.protein },
+        fat = averageOverLogged(logged, byDay) { it.fat },
+    )
+}
+
+/** The mean of [pick] over [logged] days; zero when there are none. */
+internal fun averageOverLogged(logged: List<Long>, byDay: Map<Long, Nutrients>, pick: (Nutrients) -> Double): Double =
+    if (logged.isEmpty()) 0.0 else logged.sumOf { byDay[it]?.let(pick) ?: 0.0 } / logged.size
+
+/**
+ * The days an average is taken over.
+ *
+ * In the live window (the one ending today) today is left out: it is half
+ * eaten, and averaging lunch in with whole days dragged every figure down
+ * until bedtime. Unless today is the only day with data, so a first day's
+ * averages are today's rather than zero.
+ */
+internal fun averagingDays(days: List<Long>, today: Long, live: Boolean, hasData: (Long) -> Boolean): List<Long> {
+    if (!live || today !in days) return days
+    val past = days.filter { it != today }
+    return if (past.any(hasData)) past else days
+}
+
+/** Average water over the days that have any logged; zero when none do. */
+internal fun waterAverage(days: List<Long>, waterByDay: Map<Long, Int>): Int {
+    val withWater = days.mapNotNull { waterByDay[it]?.takeIf { ml -> ml > 0 } }
+    return if (withWater.isEmpty()) 0 else (withWater.sum().toDouble() / withWater.size).roundToInt()
+}
