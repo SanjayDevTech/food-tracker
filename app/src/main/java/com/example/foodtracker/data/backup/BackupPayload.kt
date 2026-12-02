@@ -46,6 +46,13 @@ data class BackupPayload(
      * to an empty plan, which is the truth about that device.
      */
     val plan: List<PlanItemSnapshot> = emptyList(),
+    /**
+     * Ingredient lists of the recipes in [customFoods]. Added after
+     * SCHEMA_VERSION 2 and defaulted, so older payloads still load. The recipe
+     * foods themselves travel in [customFoods] like any custom; this only adds
+     * what they were made of, so they can still be edited after a restore.
+     */
+    val recipes: List<RecipeSnapshot> = emptyList(),
 ) {
     companion object {
         const val SCHEMA_VERSION = 2
@@ -200,6 +207,9 @@ data class FoodSnapshot(
     val insolubleFiber: Double = 0.0,
     val essentialAminoAcids: Double = 0.0,
     val leucine: Double = 0.0,
+    /** Set only on recipes. Added after SCHEMA_VERSION 2; null reads as "not a recipe". */
+    val recipeServings: Double? = null,
+    val recipeCookedGrams: Double? = null,
 ) {
     /**
      * Build a [FoodEntity] for insert. Local `id` is dropped (Room re-issues
@@ -257,6 +267,8 @@ data class FoodSnapshot(
         insolubleFiber = insolubleFiber,
         essentialAminoAcids = essentialAminoAcids,
         leucine = leucine,
+        recipeServings = recipeServings,
+        recipeCookedGrams = recipeCookedGrams,
     )
 
     companion object {
@@ -311,9 +323,30 @@ data class FoodSnapshot(
             insolubleFiber = e.insolubleFiber,
             essentialAminoAcids = e.essentialAminoAcids,
             leucine = e.leucine,
+            recipeServings = e.recipeServings,
+            recipeCookedGrams = e.recipeCookedGrams,
         )
     }
 }
+
+/**
+ * One recipe's ingredient list. Both sides are held by `clientUuid`: the
+ * recipe is a custom in the same payload, and each ingredient is either a
+ * seeded food (whose uuid is the same on every install) or a custom that the
+ * snapshot ships alongside for exactly this reason.
+ */
+@Serializable
+data class RecipeSnapshot(
+    val recipeUuid: String,
+    val components: List<RecipeComponentSnapshot>,
+)
+
+@Serializable
+data class RecipeComponentSnapshot(
+    val ingredientUuid: String,
+    val grams: Double,
+    val amountLabel: String = "",
+)
 
 @Serializable
 data class FoodLogSnapshot(

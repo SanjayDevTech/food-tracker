@@ -107,7 +107,27 @@ class BackupManager(
             foodLogs.mapTo(this) { it.foodId }
             planItems.mapTo(this) { it.foodId }
         }
-        val customs = foodDao.getAllCustom().filter { it.id in referencedFoodIds }
+        val allCustoms = foodDao.getAllCustom()
+        val referencedCustoms = allCustoms.filter { it.id in referencedFoodIds }
+
+        // Logged recipes ship with their ingredient lists, and any custom
+        // ingredient ships with them even if it was never logged on its own:
+        // without it the restored recipe would point at a food the payload
+        // never carried and could no longer be edited. One level is enough —
+        // a recipe's ingredients cannot be recipes.
+        val allComponents = database.recipeDao().getAll().groupBy { it.recipeFoodId }
+        val loggedRecipes = referencedCustoms.filter { it.isRecipe }
+        val recipeSnaps = loggedRecipes.map { recipe ->
+            RecipeSnapshot(
+                recipeUuid = recipe.clientUuid,
+                components = allComponents[recipe.id].orEmpty().map {
+                    RecipeComponentSnapshot(it.ingredientUuid, it.grams, it.amountLabel)
+                },
+            )
+        }
+        val ingredientUuids = recipeSnaps.flatMapTo(HashSet()) { r -> r.components.map { it.ingredientUuid } }
+        val customs = (referencedCustoms + allCustoms.filter { it.clientUuid in ingredientUuids })
+            .distinctBy { it.id }
 
         BackupPayload(
             createdAtMillis = System.currentTimeMillis(),
@@ -118,6 +138,7 @@ class BackupManager(
             waterLog = database.waterLogDao().getAll().map(WaterLogSnapshot::from),
             weightLog = database.weightLogDao().getAll().map(WeightLogSnapshot::from),
             plan = planSnaps,
+            recipes = recipeSnaps,
         )
     }
 
@@ -141,6 +162,14 @@ class BackupManager(
         val goals = GoalCalculator.goalsFor(profile)
         val rows = database.foodLogDao().getForRange(start, end)
 
+        // Ingredient lists for the recipes in range, read once up front.
+        val recipeIds = rows.map { it.food }.filter { it.isRecipe }.map { it.id }.toSet()
+        val recipeDao = database.recipeDao()
+        val componentsByRecipe = recipeIds.associateWith { recipeDao.componentsFor(it) }
+        val ingredientNames = database.foodDao()
+            .findByClientUuids(componentsByRecipe.values.flatten().map { it.ingredientUuid }.distinct())
+            .associate { it.clientUuid to it.name }
+
         // Distinct foods referenced in-range, keyed by local id (as a string).
         val foods = rows.associate { it.food.id.toString() to it.food }
             .mapValues { (_, f) ->
@@ -150,6 +179,17 @@ class BackupManager(
                     brand = f.brand,
                     custom = f.isCustom,
                     per100g = compactNutrients(f.nutrientsPer100g()),
+                    recipe = f.recipeServings?.takeIf { it > 0.0 }?.let { servings ->
+                        AnalysisRecipe(
+                            servingG = round2(f.servingGrams),
+                            ingredients = componentsByRecipe[f.id].orEmpty().map { c ->
+                                AnalysisIngredient(
+                                    name = ingredientNames[c.ingredientUuid] ?: "Unknown ingredient",
+                                    g = round2(c.grams / servings),
+                                )
+                            },
+                        )
+                    },
                 )
             }
 
@@ -180,7 +220,10 @@ class BackupManager(
                 "absent means UNKNOWN, not zero — do not read it as the food " +
                 "containing none, and do not sum them across foods as if the " +
                 "missing ones were 0. `brand` is present only when the food " +
-                "carries one.",
+                "carries one. A food with `recipe` was built by the user from " +
+                "ingredients: `recipe.ingredients` lists the raw grams of each that go " +
+                "into one serving of `recipe.servingG` grams. Its per100g already " +
+                "includes them all, so use the list to explain a food, never add it on top.",
             range = AnalysisRangeInfo(
                 label = window.label,
                 startDate = DateUtil.epochDayToDate(start).toString(),
@@ -588,6 +631,15 @@ class BackupManager(
         // oldFoodId → local FoodEntity.id (for log resolution).
         val oldIdToLocalId = mutableMapOf<Long, Long>()
 
+        // Backup uuid → the uuid of the local row it landed on. They differ only
+        // when a backup custom matched an existing local food by barcode or by
+        // name, and recipe ingredient lines need translating when they do.
+        val uuidToLocalUuid = mutableMapOf<String, String>()
+        // Recipes that were inserted by this restore, and so have no lines yet.
+        // A recipe that already existed locally keeps its own lines: the same
+        // never-overwrite rule as every other custom.
+        val insertedRecipeIds = mutableMapOf<String, Long>()
+
         for (food in backupCustoms) {
             val existing = food.clientUuid?.let { foodDao.findByClientUuid(it) }
                 ?: food.barcode?.let { foodDao.findByBarcode(it) }
@@ -596,8 +648,26 @@ class BackupManager(
                 existing.id // reuse — do NOT overwrite
             } else {
                 foodDao.upsert(food.toInsertableEntity())
+                    .also { id -> if (food.recipeServings != null) food.clientUuid?.let { insertedRecipeIds[it] = id } }
             }
+            if (existing != null) food.clientUuid?.let { uuidToLocalUuid[it] = existing.clientUuid }
             oldIdToLocalId[food.id] = localId
+        }
+
+        val recipeDao = database.recipeDao()
+        for (recipe in payload.recipes) {
+            val localRecipeId = insertedRecipeIds[recipe.recipeUuid] ?: continue
+            recipeDao.insertAll(
+                recipe.components.mapIndexed { i, c ->
+                    com.example.foodtracker.data.db.RecipeComponentEntity(
+                        recipeFoodId = localRecipeId,
+                        ingredientUuid = uuidToLocalUuid[c.ingredientUuid] ?: c.ingredientUuid,
+                        grams = c.grams,
+                        amountLabel = c.amountLabel,
+                        sortIndex = i,
+                    )
+                }
+            )
         }
 
         // Seeded foods present in a schema-1 payload — resolve by name only,

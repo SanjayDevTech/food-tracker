@@ -1,5 +1,10 @@
 package com.example.foodtracker.ui.screens.log
 
+import com.composables.icons.lucide.Lock
+import com.composables.icons.lucide.Pencil
+import com.composables.icons.lucide.Copy
+import androidx.compose.runtime.produceState
+import com.example.foodtracker.ui.LocalAppContainer
 import com.example.foodtracker.util.DateUtil
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.FocusRequester
@@ -13,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.example.foodtracker.ui.components.FoodCard
 import com.example.foodtracker.ui.components.atoms.AppTextField
+import com.composables.icons.lucide.ChefHat
 import com.composables.icons.lucide.EyeOff
 import com.composables.icons.lucide.Package
 import com.composables.icons.lucide.Plus
@@ -139,6 +145,9 @@ fun LogFoodScreen(
     onScanBarcode: () -> Unit,
     onAddCustomFood: () -> Unit,
     onOpenRichFoods: () -> Unit,
+    onEditRecipe: (Long) -> Unit = {},
+    onDuplicateRecipe: (Long) -> Unit = {},
+    onBuildRecipe: () -> Unit = {},
     /** False while the screen is still sliding in. */
     entered: Boolean = true,
 ) {
@@ -166,6 +175,7 @@ fun LogFoodScreen(
     }
 
     val isHiddenView = state.tab == LogTab.Custom && state.customFilter == CustomFilter.Hidden
+    val isRecipeView = state.tab == LogTab.Custom && state.customFilter == CustomFilter.Recipes
     val listForTab = state.visibleList
     val showCustomAddRow = state.tab == LogTab.Custom && !isHiddenView
 
@@ -237,9 +247,27 @@ fun LogFoodScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                // Visible/Hidden is a binary toggle for one rare workflow, so a
-                // single chip reads more naturally than a two-way control.
+                // Each chip narrows the tab and tapping it again widens it back.
+                // They exclude each other: the hidden recipes are under
+                // "Show hidden", like every other hidden food.
                 if (state.tab == LogTab.Custom) {
+                    HapticFilterChip(
+                        selected = isRecipeView,
+                        onClick = {
+                            vm.setCustomFilter(
+                                if (isRecipeView) CustomFilter.Visible else CustomFilter.Recipes
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Lucide.ChefHat,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        label = { Text("Recipes") },
+                    )
+                    Spacer(Modifier.width(Spacing.s))
                     HapticFilterChip(
                         selected = isHiddenView,
                         onClick = {
@@ -294,7 +322,18 @@ fun LogFoodScreen(
                 verticalArrangement = Arrangement.spacedBy(Spacing.m),
             ) {
                 if (showCustomAddRow) {
-                    item("add-custom", span = { GridItemSpan(maxLineSpan) }) { AddCustomFoodRow(onClick = onAddCustomFood) }
+                    item("add-custom", span = { GridItemSpan(maxLineSpan) }) {
+                        if (isRecipeView) {
+                            AddCustomFoodRow(
+                                title = "Build a recipe",
+                                subtitle = "Pick its ingredients from your foods",
+                                icon = Lucide.ChefHat,
+                                onClick = onBuildRecipe,
+                            )
+                        } else {
+                            AddCustomFoodRow(onClick = onAddCustomFood)
+                        }
+                    }
                 }
                 // The placeholders stand IN PLACE OF the cards, never after
                 // them. They used to be emitted below `listForTab`, so while
@@ -358,6 +397,7 @@ fun LogFoodScreen(
                             EmptyTabHint(
                                 tab = state.tab,
                                 isHiddenView = isHiddenView,
+                                isRecipeView = isRecipeView,
                                 hasQuery = state.query.isNotBlank(),
                                 onAddCustomFood = onAddCustomFood,
                             )
@@ -455,8 +495,23 @@ fun LogFoodScreen(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
         ) {
+            // Recipes get Edit and Duplicate above the delete choices. Whether
+            // Edit is allowed depends on the diary, so it is asked here.
+            val recipes = LocalAppContainer.current.recipes
+            val locked by produceState<Boolean?>(initialValue = null, target.id) {
+                value = if (target.isRecipe) recipes.isLocked(target.id) else null
+            }
             DeleteCustomFoodSheet(
                 food = target,
+                recipeLocked = locked,
+                onEditRecipe = {
+                    pendingDelete = null
+                    onEditRecipe(target.id)
+                },
+                onDuplicateRecipe = {
+                    pendingDelete = null
+                    onDuplicateRecipe(target.id)
+                },
                 onCascade = {
                     vm.deleteCustomFood(target, cascadeLogs = true)
                     pendingDelete = null
@@ -648,7 +703,12 @@ private fun SourceTag(source: OnlineSource) {
  * the row that says *this one is not a food*.
  */
 @Composable
-private fun AddCustomFoodRow(onClick: () -> Unit) {
+private fun AddCustomFoodRow(
+    onClick: () -> Unit,
+    title: String = "Add a custom food",
+    subtitle: String = "Enter your own nutrition values",
+    icon: ImageVector = Lucide.Plus,
+) {
     Column {
         Row(
             modifier = Modifier
@@ -657,16 +717,16 @@ private fun AddCustomFoodRow(onClick: () -> Unit) {
                 .padding(vertical = Spacing.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconCircle(icon = Lucide.Plus)
+            IconCircle(icon = icon)
             Spacer(Modifier.width(Spacing.m))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Add a custom food",
+                    title,
                     style = AppText.titleM,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    "Enter your own nutrition values",
+                    subtitle,
                     style = AppText.bodyS,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -686,6 +746,7 @@ private fun AddCustomFoodRow(onClick: () -> Unit) {
 private fun EmptyTabHint(
     tab: LogTab,
     isHiddenView: Boolean,
+    isRecipeView: Boolean,
     hasQuery: Boolean,
     onAddCustomFood: () -> Unit,
 ) {
@@ -708,6 +769,11 @@ private fun EmptyTabHint(
             icon = Lucide.EyeOff
             title = "No hidden foods"
             message = "Soft-deleted entries will show up here so you can restore or wipe them."
+        }
+        tab == LogTab.Custom && isRecipeView -> {
+            icon = Lucide.ChefHat
+            title = "No recipes yet"
+            message = "Use the row above to build one from its ingredients."
         }
         tab == LogTab.Custom -> {
             icon = Lucide.Package
@@ -743,6 +809,10 @@ private fun EmptyTabHint(
 @Composable
 private fun DeleteCustomFoodSheet(
     food: FoodEntity,
+    /** Null for a plain custom food (or while still checking); for a recipe, whether it is locked. */
+    recipeLocked: Boolean?,
+    onEditRecipe: () -> Unit,
+    onDuplicateRecipe: () -> Unit,
     onCascade: () -> Unit,
     onKeepHistory: () -> Unit,
     onCancel: () -> Unit,
@@ -755,17 +825,41 @@ private fun DeleteCustomFoodSheet(
             .padding(bottom = Spacing.xxl),
     ) {
         Text(
-            "Delete ${food.name}?",
+            if (food.isRecipe) food.name else "Delete ${food.name}?",
             style = AppText.titleL,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(Spacing.xs))
         Text(
-            "Custom foods you added can be removed from your catalog. Choose what to do with any past log entries that used this food.",
+            if (food.isRecipe) "A recipe you built from ingredients."
+            else "Custom foods you added can be removed from your catalog. Choose what to do with any past log entries that used this food.",
             style = AppText.bodyS,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(Spacing.l))
+        if (food.isRecipe && recipeLocked != null) {
+            if (recipeLocked) {
+                ChoiceRow(
+                    icon = Lucide.Lock,
+                    title = "View recipe",
+                    subtitle = "It has entries from before today, so it can't be edited. Duplicate it to change it.",
+                    onClick = onEditRecipe,
+                )
+            } else {
+                ChoiceRow(
+                    icon = Lucide.Pencil,
+                    title = "Edit recipe",
+                    subtitle = "Any entries from today will update to match.",
+                    onClick = onEditRecipe,
+                )
+            }
+            ChoiceRow(
+                icon = Lucide.Copy,
+                title = "Duplicate",
+                subtitle = "Start a new recipe from this one.",
+                onClick = onDuplicateRecipe,
+            )
+        }
         ChoiceRow(
             icon = Lucide.EyeOff,
             title = "Delete, keep history",

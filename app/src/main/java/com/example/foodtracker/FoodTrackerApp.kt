@@ -43,6 +43,9 @@ class FoodTrackerApp : Application() {
             },
         )
     }
+    val recipeRepository: com.example.foodtracker.data.RecipeRepository by lazy {
+        com.example.foodtracker.data.RecipeRepository(database)
+    }
     val profileStore: ProfileStore by lazy {
         ProfileStore(
             context = this,

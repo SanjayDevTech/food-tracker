@@ -192,6 +192,11 @@ fun FoodEntity.emoji(): String {
 
 private val FoodEmoji: List<Pair<List<String>, String>> = listOf(
     listOf("pickle") to "🥫",                       // canned
+    // Recipe ingredients. " oil" keeps its space: "boiled" contains "oil".
+    listOf(" oil") to "🫒",
+    listOf("garlic (raw)") to "🧄",
+    listOf("ginger (raw)") to "🫚",
+    listOf("green chilli") to "🌶️",
     listOf("podi") to "🌶️",                   // chilli
     listOf("payasam", "kheer", "kesari", "sweet pongal") to "🍮",
     listOf("biryani") to "🍛",

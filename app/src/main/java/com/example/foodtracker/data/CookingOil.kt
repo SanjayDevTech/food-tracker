@@ -88,6 +88,22 @@ enum class CookingOil(
     Gingelly("Gingelly (sesame)", saturatedFat = 14.2, omega3 = 0.30, vitaminE = 1.4, vitaminK = 13.6),
 
     /**
+     * Refined sunflower, the common pouch oil in the south and in cities. The
+     * regular high-linoleic kind (USDA "linoleic, <60%"), not the high-oleic
+     * variety, which is rarely sold here. The richest alpha-tocopherol source
+     * in this list by a wide margin.
+     */
+    Sunflower("Sunflower", saturatedFat = 10.3, omega3 = 0.0, vitaminE = 41.1, vitaminK = 5.4),
+
+    /**
+     * Kachi ghani sarson, the everyday oil of the north and east. The only
+     * plant oil here with real omega-3 (ALA). USDA publishes no tocopherol or
+     * phylloquinone figure for mustard oil, so E and K stay at 0 rather than
+     * being borrowed from canola, which is a different seed.
+     */
+    Mustard("Mustard", saturatedFat = 11.6, omega3 = 5.9, vitaminE = 0.0, vitaminK = 0.0),
+
+    /**
      * The only animal fat in the list, and so the only one that moves vitamin A
      * and cholesterol as well. Used for pongal, kesari and the payasams.
      */
@@ -123,7 +139,7 @@ enum class CookingOil(
             val set = if (default == Ghee) {
                 listOf(Ghee, Palmolein, Coconut)
             } else {
-                listOf(Palmolein, Coconut, Groundnut, Gingelly)
+                listOf(Palmolein, Coconut, Groundnut, Gingelly, Sunflower, Mustard)
             }
             return listOf(default) + set.filter { it != default }
         }

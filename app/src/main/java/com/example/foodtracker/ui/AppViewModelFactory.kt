@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.foodtracker.FoodTrackerApp
 import com.example.foodtracker.data.FoodRepository
 import com.example.foodtracker.data.ProfileStore
+import com.example.foodtracker.data.RecipeRepository
 import com.example.foodtracker.data.backup.BackupManager
 import com.example.foodtracker.data.backup.BackupScheduler
 import com.example.foodtracker.reminder.ReminderScheduler
@@ -20,6 +21,7 @@ val LocalAppContainer = compositionLocalOf<AppContainer> {
 
 data class AppContainer(
     val repository: FoodRepository,
+    val recipes: RecipeRepository,
     val profileStore: ProfileStore,
     val reminderStore: ReminderStore,
     val reminderScheduler: ReminderScheduler,
@@ -29,6 +31,7 @@ data class AppContainer(
     companion object {
         fun from(app: FoodTrackerApp) = AppContainer(
             repository = app.repository,
+            recipes = app.recipeRepository,
             profileStore = app.profileStore,
             reminderStore = app.reminderStore,
             reminderScheduler = app.reminderScheduler,

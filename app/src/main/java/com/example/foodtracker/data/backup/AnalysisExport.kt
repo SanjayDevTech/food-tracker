@@ -172,6 +172,27 @@ data class AnalysisFood(
     val custom: Boolean = false,
     /** Per-100 g nutrients; zero-valued nutrients are omitted. Units are in [AnalysisExport.units]. */
     val per100g: Map<String, Double>,
+    /**
+     * For a food the user built from ingredients: what one serving of it is
+     * made of. Absent for everything else. [per100g] already includes all of
+     * it, so this is for reading ("a fifth of this omelet is oil"), never for
+     * adding on top.
+     */
+    val recipe: AnalysisRecipe? = null,
+)
+
+@Serializable
+data class AnalysisRecipe(
+    /** Grams of one serving as logged. */
+    val servingG: Double,
+    val ingredients: List<AnalysisIngredient>,
+)
+
+@Serializable
+data class AnalysisIngredient(
+    val name: String,
+    /** Grams of this ingredient in one serving, as it went into the pan (raw). */
+    val g: Double,
 )
 
 @Serializable

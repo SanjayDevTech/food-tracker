@@ -43,8 +43,11 @@ import kotlinx.coroutines.launch
  */
 enum class LogTab { Recent, Favourites, All, Custom }
 
-/** Sub-filter inside the Custom tab — choose between active and soft-deleted rows. */
-enum class CustomFilter { Visible, Hidden }
+/**
+ * Sub-filter inside the Custom tab: every active custom food, only the ones
+ * built from ingredients, or the soft-deleted ones.
+ */
+enum class CustomFilter { Visible, Recipes, Hidden }
 
 enum class OnlineSearchPhase { Idle, Loading, Empty, Error }
 
@@ -93,7 +96,11 @@ data class LogUiState(
             LogTab.Recent -> recent
             LogTab.Favourites -> favourites
             LogTab.All -> all
-            LogTab.Custom -> if (customFilter == CustomFilter.Hidden) customHidden else customVisible
+            LogTab.Custom -> when (customFilter) {
+                CustomFilter.Visible -> customVisible
+                CustomFilter.Recipes -> customVisible.filter { it.isRecipe }
+                CustomFilter.Hidden -> customHidden
+            }
         }
 }
 

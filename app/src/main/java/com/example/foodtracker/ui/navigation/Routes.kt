@@ -45,6 +45,17 @@ data class AddFoodRoute(val prefillBarcode: String? = null)
 object BarcodeRoute
 
 /**
+ * The recipe builder. Both null: a new recipe. [editId]: edit that recipe in
+ * place (read-only once it has entries from before today). [duplicateOf]: a
+ * new recipe pre-filled from that one.
+ */
+@Serializable
+data class RecipeRoute(
+    val editId: Long? = null,
+    val duplicateOf: Long? = null,
+)
+
+/**
  * @param nutrientKey preselects the nutrient to rank by. Set when arriving from
  *        a contribution sheet's "Find foods rich in iron"; null from the Log
  *        picker's ⚗ action, which has no nutrient in mind yet.

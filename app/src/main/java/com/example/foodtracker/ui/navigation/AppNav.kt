@@ -43,6 +43,7 @@ import com.example.foodtracker.ui.LocalAppContainer
 import com.example.foodtracker.ui.components.sheets.WaterSheet
 import com.example.foodtracker.ui.components.sheets.WeighInSheet
 import com.example.foodtracker.ui.screens.addfood.AddFoodScreen
+import com.example.foodtracker.ui.screens.recipe.RecipeScreen
 import com.example.foodtracker.ui.screens.barcode.BarcodeScreen
 import com.example.foodtracker.ui.screens.log.LogFoodScreen
 import com.example.foodtracker.ui.screens.nutrients.AllNutrientsScreen
@@ -334,7 +335,10 @@ private fun NavGraphBuilder.graph(
             onBack = { navController.popBackStack() },
             onScanBarcode = { navController.navigate(BarcodeRoute) },
             onAddCustomFood = { navController.navigate(AddFoodRoute()) },
+            onBuildRecipe = { navController.navigate(RecipeRoute()) },
             onOpenRichFoods = { navController.navigate(RichFoodsRoute()) },
+            onEditRecipe = { id -> navController.navigate(RecipeRoute(editId = id)) },
+            onDuplicateRecipe = { id -> navController.navigate(RecipeRoute(duplicateOf = id)) },
         )
     }
     composable<AddFoodRoute> { entry ->
@@ -342,6 +346,29 @@ private fun NavGraphBuilder.graph(
         AddFoodScreen(
             prefillBarcode = route.prefillBarcode,
             onBack = { navController.popBackStack() },
+            onBuildFromIngredients = { navController.navigate(RecipeRoute()) },
+        )
+    }
+    composable<RecipeRoute> { entry ->
+        val route: RecipeRoute = entry.toRoute()
+        RecipeScreen(
+            editId = route.editId,
+            duplicateOf = route.duplicateOf,
+            onBack = { navController.popBackStack() },
+            // Back to the food picker, past the Add Food form the builder may
+            // have been opened from: the new recipe is waiting in Custom.
+            onSaved = {
+                if (!navController.popBackStack<LogFoodRoute>(inclusive = false)) {
+                    navController.popBackStack()
+                }
+            },
+            // Replace the locked view rather than stacking on it, so back
+            // from the duplicate returns to where the user started.
+            onDuplicate = { id ->
+                navController.navigate(RecipeRoute(duplicateOf = id)) {
+                    popUpTo<RecipeRoute> { inclusive = true }
+                }
+            },
         )
     }
     composable<BarcodeRoute> {

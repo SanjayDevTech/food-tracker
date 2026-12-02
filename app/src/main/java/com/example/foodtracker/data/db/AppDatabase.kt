@@ -15,8 +15,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WaterLogEntity::class,
         WeightLogEntity::class,
         PlanItemEntity::class,
+        RecipeComponentEntity::class,
     ],
-    version = 15,
+    version = 16,
     // Exported to app/schemas so future migrations have a reference to diff.
     exportSchema = true,
 )
@@ -27,6 +28,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun waterLogDao(): WaterLogDao
     abstract fun weightLogDao(): WeightLogDao
     abstract fun planDao(): PlanDao
+    abstract fun recipeDao(): RecipeDao
 
     companion object {
         @Volatile
@@ -259,6 +261,41 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v15 -> v16: recipes. Two nullable columns on `foods` (how many
+         * servings a recipe makes, and its cooked weight if weighed) and the
+         * `recipe_components` table holding each recipe's ingredient lines.
+         * Every existing food backfills to NULL, which means "not a recipe",
+         * so nothing on any screen changes until the user builds one.
+         *
+         * The DDL matches what Room generates for [RecipeComponentEntity],
+         * index name included, or the open-time schema check fails.
+         */
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE foods ADD COLUMN recipe_servings REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE foods ADD COLUMN recipe_cooked_grams REAL DEFAULT NULL")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recipe_components` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `recipe_food_id` INTEGER NOT NULL,
+                        `ingredient_uuid` TEXT NOT NULL,
+                        `grams` REAL NOT NULL,
+                        `amount_label` TEXT NOT NULL,
+                        `sort_index` INTEGER NOT NULL,
+                        FOREIGN KEY(`recipe_food_id`) REFERENCES `foods`(`id`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_recipe_components_recipe_food_id` " +
+                        "ON `recipe_components` (`recipe_food_id`)"
+                )
+            }
+        }
+
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -277,6 +314,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_12_13,
                     MIGRATION_13_14,
                     MIGRATION_14_15,
+                    MIGRATION_15_16,
                 )
                 // Scoped to the pre-release versions that never had migrations
                 // written. Deliberately NOT the blanket
