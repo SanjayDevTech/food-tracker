@@ -1,5 +1,7 @@
 package com.example.foodtracker.ui.screens.today.components
 
+import androidx.compose.runtime.collectAsState
+import com.example.foodtracker.util.DayClock
 import com.example.foodtracker.ui.theme.Rich
 import com.composables.icons.lucide.Heart
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -94,7 +96,7 @@ fun TodayHeader(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val today = DateUtil.todayEpochDay()
+    val today by DayClock.today.collectAsState()
     var picking by remember { mutableStateOf(false) }
     val hour = LocalTime.now().hour
     val greeting = when {

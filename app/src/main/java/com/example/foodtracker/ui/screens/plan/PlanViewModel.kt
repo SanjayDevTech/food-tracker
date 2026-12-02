@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import com.example.foodtracker.util.DateUtil
+import com.example.foodtracker.util.DayClock
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -150,11 +151,14 @@ data class PlanTodayState(
     val groups: Map<PlanSlot, List<PlannedRow>> = emptyMap(),
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PlanTodayViewModel(private val repository: FoodRepository) : ViewModel() {
 
+    // Today's diary, following the date: a page left open across midnight
+    // ticks against the new day's entries, not yesterday's.
     val state: StateFlow<PlanTodayState> = combine(
         repository.observePlan(),
-        repository.observeLogForDay(DateUtil.todayEpochDay()),
+        DayClock.today.flatMapLatest { repository.observeLogForDay(it) },
     ) { plan, logs ->
         PlanTodayState(groups = plannedGroups(plan, logs))
     }.stateIn(

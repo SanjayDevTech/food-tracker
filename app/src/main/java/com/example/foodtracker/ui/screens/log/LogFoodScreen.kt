@@ -1,5 +1,6 @@
 package com.example.foodtracker.ui.screens.log
 
+import com.example.foodtracker.util.DayClock
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Pencil
 import com.composables.icons.lucide.Copy
@@ -161,6 +162,9 @@ fun LogFoodScreen(
     val eatenAtOverride by vm.eatenAtOverride.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val saving by vm.saving.collectAsStateWithLifecycle()
+    val day by vm.dayFlow.collectAsStateWithLifecycle()
+    val today by DayClock.today.collectAsStateWithLifecycle()
+    LaunchedEffect(epochDay, initialMeal) { vm.retarget(epochDay, initialMeal) }
     val haptics = rememberAppHaptics()
     var pendingDelete by remember { mutableStateOf<FoodEntity?>(null) }
     var pendingHidden by remember { mutableStateOf<FoodEntity?>(null) }
@@ -185,7 +189,7 @@ fun LogFoodScreen(
             AppTopBar(
                 title = "Add to ${state.mealType.displayName}",
                 // Say which day when it is not today — back-filling is easy to forget.
-                subtitle = if (epochDay != DateUtil.todayEpochDay()) DateUtil.formatHeader(epochDay) else null,
+                subtitle = if (day != today) DateUtil.formatHeader(day) else null,
                 onBack = onBack,
                 actions = {
                     RoundIconButton(Lucide.FlaskConical, "Find foods rich in…", onOpenRichFoods)

@@ -121,7 +121,11 @@ data class RecipeDraft(
  * from an earlier day exists, editing would silently change a past day's
  * totals, so the recipe is locked and the user duplicates it instead.
  */
-class RecipeRepository(private val db: AppDatabase) {
+class RecipeRepository(
+    private val db: AppDatabase,
+    /** Today's entries may use the recipe just saved; the widget shows them. */
+    private val onWidgetDataChanged: suspend () -> Unit = {},
+) {
     private val foodDao = db.foodDao()
     private val recipeDao = db.recipeDao()
     private val foodLogDao = db.foodLogDao()
@@ -170,6 +174,16 @@ class RecipeRepository(private val db: AppDatabase) {
         cookedGrams: Double?,
         editId: Long? = null,
         hideId: Long? = null,
+    ): Long? = saveInTransaction(name, lines, servings, cookedGrams, editId, hideId)
+        .also { if (it != null && editId != null) onWidgetDataChanged() }
+
+    private suspend fun saveInTransaction(
+        name: String,
+        lines: List<RecipeLine>,
+        servings: Double,
+        cookedGrams: Double?,
+        editId: Long?,
+        hideId: Long?,
     ): Long? = db.withTransaction {
         val existing = editId?.let { foodDao.getById(it) }
         if (existing != null && isLocked(existing.id)) return@withTransaction null

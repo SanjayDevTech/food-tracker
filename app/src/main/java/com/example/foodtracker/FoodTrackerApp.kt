@@ -44,7 +44,10 @@ class FoodTrackerApp : Application() {
         )
     }
     val recipeRepository: com.example.foodtracker.data.RecipeRepository by lazy {
-        com.example.foodtracker.data.RecipeRepository(database)
+        com.example.foodtracker.data.RecipeRepository(
+            db = database,
+            onWidgetDataChanged = { com.example.foodtracker.widget.WidgetUpdater.updateAll(this) },
+        )
     }
     val profileStore: ProfileStore by lazy {
         ProfileStore(
@@ -78,6 +81,11 @@ class FoodTrackerApp : Application() {
         // Daily post-midnight widget refresh so the date rollover lands even
         // when the app is never opened (active-use refreshes go via WidgetUpdater).
         com.example.foodtracker.widget.WidgetRefreshWorker.schedule(this)
+        // Midnight (or a clock/zone change) while the process is alive: move
+        // every open screen's "today" and redraw the widgets for the new day.
+        com.example.foodtracker.util.DayClock.register(this) {
+            appScope.launch { com.example.foodtracker.widget.WidgetUpdater.updateAll(this@FoodTrackerApp) }
+        }
     }
 
     /**

@@ -1,5 +1,7 @@
 package com.example.foodtracker.ui.screens.plan
 
+import androidx.compose.runtime.collectAsState
+import com.example.foodtracker.util.DayClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,7 +92,7 @@ fun PlanCheckSheet(
      */
     var eatenAtOverride by remember(item.id) { mutableStateOf<LocalTime?>(null) }
     var logged by remember(item.id) { mutableStateOf(false) }
-    val today = DateUtil.todayEpochDay()
+    val today by DayClock.today.collectAsState()
     val eatenAt = eatenAtOverride ?: MealTiming.defaultFor(
         meal, today, today, LocalTime.now(), MealType.currentForTime(),
     )

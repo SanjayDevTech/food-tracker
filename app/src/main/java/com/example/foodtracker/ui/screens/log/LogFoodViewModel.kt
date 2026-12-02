@@ -126,9 +126,33 @@ private fun List<FoodEntity>.matching(query: String): List<FoodEntity> {
 class LogFoodViewModel(
     private val repository: FoodRepository,
     initialMeal: MealType = MealType.Breakfast,
-    /** The day entries go into. */
-    val day: Long = DateUtil.todayEpochDay(),
+    /** The day entries go into, as the route gave it. See [retarget]. */
+    initialDay: Long = DateUtil.todayEpochDay(),
 ) : ViewModel() {
+
+    private val _day = MutableStateFlow(initialDay)
+    /**
+     * The day entries go into. Fixed by the route, not by the clock: a picker
+     * opened at 23:58 keeps logging to the day it was opened for (and says
+     * which day once that is no longer today).
+     */
+    val dayFlow: StateFlow<Long> = _day
+    val day: Long get() = _day.value
+
+    private var target = initialDay to initialMeal
+
+    /**
+     * Point a reused screen at new route arguments. Navigating single-top to
+     * this screen with another day or meal keeps the ViewModel, so without
+     * this it would keep logging to the first one.
+     */
+    fun retarget(day: Long, meal: MealType) {
+        if (target == (day to meal)) return
+        target = day to meal
+        _day.value = day
+        _mealType.value = meal
+        eatenAtOverride.value = null
+    }
 
     /** A time the user picked for the entry being composed; null = the default for the meal. */
     val eatenAtOverride = MutableStateFlow<LocalTime?>(null)

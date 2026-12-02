@@ -22,6 +22,9 @@ import com.example.foodtracker.ui.screens.plan.plannedRemainingRows
 import com.example.foodtracker.data.db.WeightLogEntity
 import com.example.foodtracker.domain.GoalCalculator
 import com.example.foodtracker.util.DateUtil
+import com.example.foodtracker.util.DayClock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -102,9 +105,21 @@ class TodayViewModel(
     private val profileStore: ProfileStore,
 ) : ViewModel() {
 
-    private val selectedDay = MutableStateFlow(DateUtil.todayEpochDay())
+    private val selectedDay = MutableStateFlow(DayClock.today.value)
 
-    /** The last swipe-deleted entry, held until the undo snackbar goes away. */
+    /**
+     * True while the day on screen is today. Then, when the date moves at
+     * midnight, the screen moves with it; a past day someone chose to look
+     * at stays put.
+     */
+    private var followToday = true
+
+    init {
+        viewModelScope.launch {
+            DayClock.today.collect { today -> if (followToday) selectedDay.value = today }
+        }
+    }
+
     private data class CoreState(
         val profile: UserProfile,
         val logs: List<FoodLogWithFood>,
@@ -144,6 +159,7 @@ class TodayViewModel(
                 )
             }
         }
+        .flowOn(Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -161,32 +177,47 @@ class TodayViewModel(
      * Streak and the "Your rhythm" heatmap. Independent of the day on screen,
      * so paging through days does not recompute 18 weeks of totals.
      */
-    val history: StateFlow<HistoryState> = combine(
-        repository.observeLoggedDays(),
-        // shortcut: the window is fixed when the ViewModel is created, so an app left open
-        // across midnight shows yesterday's window until Today is reopened; key it on the date if that matters.
-        repository.observeLogForRange(heatStart(), DateUtil.todayEpochDay()),
-        profileStore.profile,
-    ) { days, logs, profile ->
-        val start = heatStart()
-        val today = DateUtil.todayEpochDay()
+    val history: StateFlow<HistoryState> = DayClock.today.flatMapLatest { today ->
+        // Keyed on the date so the query window and the grid's origin move
+        // together at midnight.
+        val start = heatStart(today)
+        combine(
+            repository.observeLoggedDays(),
+            repository.observeLogForRange(start, today),
+            profileStore.profile,
+        ) { days, logs, profile -> historyOf(start, today, days, logs, profile) }
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryState())
+
+    private fun historyOf(
+        start: Long,
+        today: Long,
+        days: List<Long>,
+        logs: List<FoodLogWithFood>,
+        profile: UserProfile,
+    ): HistoryState {
         val kcal = DoubleArray((today - start + 1).toInt())
         logs.forEach { row ->
             val i = (row.log.dateEpochDay - start).toInt()
             if (i in kcal.indices) kcal[i] += row.nutrients().calories
         }
-        HistoryState(
+        return HistoryState(
             streak = streakOf(days, today),
             heatStart = start,
             heatKcal = kcal.toList(),
             goalKcal = GoalCalculator.goalsFor(profile).calories,
             loggedDays = days.toHashSet(),
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryState())
+    }
 
     /** Jump straight to a day (the new DayStrip picks one, it doesn't step). */
     fun setDay(epochDay: Long) {
-        selectedDay.value = epochDay.coerceAtMost(DateUtil.todayEpochDay())
+        DayClock.refresh()
+        val today = DayClock.today.value
+        val day = epochDay.coerceAtMost(today)
+        followToday = day == today
+        selectedDay.value = day
     }
 
     /** Mirror of the picker flow's behaviour: remember the pick immediately. */
@@ -261,7 +292,7 @@ internal fun dailyKcal(weekStart: Long, logs: List<FoodLogWithFood>): List<Doubl
 const val HEAT_WEEKS = 18
 
 /** The Monday [HEAT_WEEKS] weeks back, so the grid's columns are whole weeks. */
-internal fun heatStart(): Long = weekStartOf(DateUtil.todayEpochDay()) - (HEAT_WEEKS - 1) * 7L
+internal fun heatStart(today: Long = DateUtil.todayEpochDay()): Long = weekStartOf(today) - (HEAT_WEEKS - 1) * 7L
 
 data class HistoryState(
     val streak: Streak = Streak(0, 0),

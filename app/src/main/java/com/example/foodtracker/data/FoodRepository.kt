@@ -129,6 +129,8 @@ class FoodRepository(
         if (cascadeLogs) {
             // FK CASCADE takes the plan lines with the food row.
             foodDao.delete(id)
+            // ...and its entries, which may include today's.
+            onWidgetDataChanged()
         } else {
             // A hidden food leaves the picker, so it has to leave the plan too:
             // a planned line the user can no longer add is a row that can only
@@ -144,6 +146,7 @@ class FoodRepository(
     suspend fun deleteAllCustomFoods(cascadeLogs: Boolean) {
         if (cascadeLogs) {
             foodDao.deleteAllCustom()
+            onWidgetDataChanged()
         } else {
             planDao.deleteForAllCustomFoods()
             foodDao.hideAllCustom()
@@ -403,6 +406,8 @@ class FoodRepository(
             )
         }
         foodDao.upsertAll(updated)
+        // New figures for seeded foods change today's totals too.
+        onWidgetDataChanged()
         return true
     }
 

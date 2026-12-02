@@ -106,7 +106,7 @@ fun AppNav(
             when (link) {
                 is DeepLink.LogMeal -> {
                     val meal = link.mealName?.let { MealType.fromName(it) } ?: MealType.currentForTime()
-                    navController.navigate(LogFoodRoute(meal.name)) { launchSingleTop = true }
+                    navController.navigate(LogFoodRoute(meal.name, com.example.foodtracker.util.DateUtil.todayEpochDay())) { launchSingleTop = true }
                 }
                 DeepLink.OpenWater -> {
                     navController.toBarDestination(BarDestination.Today)
@@ -173,7 +173,7 @@ fun AppNav(
                         current = current,
                         onSelect = { navController.toBarDestination(it) },
                         onAdd = {
-                            navController.navigate(LogFoodRoute(MealType.currentForTime().name)) {
+                            navController.navigate(LogFoodRoute(MealType.currentForTime().name, com.example.foodtracker.util.DateUtil.todayEpochDay())) {
                                 launchSingleTop = true
                             }
                         },
@@ -330,6 +330,7 @@ private fun NavGraphBuilder.graph(
         LogFoodScreen(
             // False until the slide-in has finished; the grid waits for it.
             entered = transition.currentState == EnterExitState.Visible,
+            // Every caller passes the day; today is only a fallback for old saved state.
             epochDay = route.epochDay ?: com.example.foodtracker.util.DateUtil.todayEpochDay(),
             initialMeal = MealType.fromName(route.mealType),
             onBack = { navController.popBackStack() },

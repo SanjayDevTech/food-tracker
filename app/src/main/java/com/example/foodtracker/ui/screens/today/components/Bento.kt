@@ -35,6 +35,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import com.example.foodtracker.util.DayClock
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -279,7 +281,7 @@ fun StreakTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val today = DateUtil.todayEpochDay()
+    val today by DayClock.today.collectAsState()
     val monday = today - (DateUtil.epochDayToDate(today).dayOfWeek.value - 1)
     RichTile(Rich.Streak, onClick, modifier.fillMaxWidth(), featured = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -423,7 +425,7 @@ fun RhythmHeatmap(
 ) {
     val tapDay by rememberUpdatedState(onDayClick)
     val scheme = MaterialTheme.colorScheme
-    val today = DateUtil.todayEpochDay()
+    val today by DayClock.today.collectAsState()
     val logged = kcal.count { it > 0 }
     val onTarget = kcal.count { goal > 0 && it / goal in 0.8..1.15 }
     val empty = scheme.surfaceContainerHighest
@@ -482,12 +484,10 @@ fun RhythmHeatmap(
                     .weight(1f)
                     .height(HeatHeight)
                     .semantics { contentDescription = "$logged days logged in the last $HEAT_WEEKS weeks, $onTarget on target" }
-                    // Same shape as CalorieHero's week bars, which did go
-                    // stale: a captured callback outlives the keys. Nothing
-                    // here moves today — the grid's origin is fixed and the
-                    // handler closes only over the ViewModel — so this is
-                    // shutting the trap, not fixing a break.
-                    .pointerInput(Unit) {
+                    // Keyed on the grid's origin and today: both move at
+                    // midnight, and a handler captured with the old ones
+                    // would open the wrong day.
+                    .pointerInput(start, today) {
                         detectTapGestures { pos ->
                             val col = (pos.x / (size.width / HEAT_WEEKS.toFloat())).toInt().coerceIn(0, HEAT_WEEKS - 1)
                             val row = (pos.y / (size.height / 7f)).toInt().coerceIn(0, 6)

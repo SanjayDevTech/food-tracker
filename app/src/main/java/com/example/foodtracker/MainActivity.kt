@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // The date may have moved while the app was in the background.
+        com.example.foodtracker.util.DayClock.refresh()
         // Bring widgets up to date whenever the app is foregrounded — cheapest
         // reliable way to catch the date rollover and any edits made elsewhere.
         lifecycleScope.launch {

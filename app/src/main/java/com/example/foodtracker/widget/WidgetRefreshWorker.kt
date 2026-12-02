@@ -2,10 +2,11 @@ package com.example.foodtracker.widget
 
 import android.content.Context
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -18,6 +19,10 @@ import java.util.concurrent.TimeUnit
  * this worker exists purely to cover the "widget sits idle across midnight"
  * gap — without it the widget would keep showing yesterday until the next
  * write or app launch.
+ *
+ * A chain of one-time requests, each aimed at the next 00:05, rather than a
+ * 24-hour periodic one: a periodic job's runs drift later with every deferral
+ * and Doze window, and after a few weeks "just past midnight" was mid-morning.
  */
 class WidgetRefreshWorker(
     context: Context,
@@ -26,36 +31,42 @@ class WidgetRefreshWorker(
 
     override suspend fun doWork(): Result {
         WidgetUpdater.updateAll(applicationContext)
+        // Queue tomorrow's run behind this one. APPEND, not REPLACE: replacing
+        // the unique work from inside it would cancel the run in progress.
+        enqueueNext(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
         return Result.success()
     }
 
     companion object {
-        const val WORK_NAME = "widget-daily-refresh"
+        private const val WORK_NAME = "widget-midnight-refresh"
+
+        /** The periodic job this replaced; cancelled so upgraded installs don't run both. */
+        private const val OLD_PERIODIC_NAME = "widget-daily-refresh"
 
         /**
-         * Schedule the daily refresh, first firing shortly after the next local
-         * midnight. KEEP policy so we don't reset the schedule on every app
-         * start (which would push the first run a full day out each time).
+         * Make sure a run is queued for the next 00:05. KEEP, so starting the
+         * app doesn't push a queued run back.
          */
         fun schedule(context: Context) {
-            val now = LocalDateTime.now()
-            // A few minutes past midnight — gives the clock time to actually
-            // cross the date boundary before we read todayEpochDay().
-            val nextRun = LocalDate.now().plusDays(1).atTime(LocalTime.of(0, 5))
-            val initialDelayMin = java.time.Duration.between(now, nextRun).toMinutes()
-                .coerceAtLeast(1)
+            val wm = WorkManager.getInstance(context)
+            wm.cancelUniqueWork(OLD_PERIODIC_NAME)
+            enqueueNext(context, ExistingWorkPolicy.KEEP)
+        }
 
-            val request = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(
-                1, TimeUnit.DAYS,
-            )
-                .setInitialDelay(initialDelayMin, TimeUnit.MINUTES)
+        private fun enqueueNext(context: Context, policy: ExistingWorkPolicy) {
+            val request = OneTimeWorkRequestBuilder<WidgetRefreshWorker>()
+                .setInitialDelay(minutesUntilNextRun(LocalDateTime.now()), TimeUnit.MINUTES)
                 .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, policy, request)
+        }
 
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                request,
-            )
+        /**
+         * A few minutes past the next midnight, which gives the clock time to
+         * cross the date boundary before the widget reads today.
+         */
+        internal fun minutesUntilNextRun(now: LocalDateTime): Long {
+            val nextRun = LocalDate.from(now).plusDays(1).atTime(LocalTime.of(0, 5))
+            return Duration.between(now, nextRun).toMinutes().coerceAtLeast(1)
         }
     }
 }

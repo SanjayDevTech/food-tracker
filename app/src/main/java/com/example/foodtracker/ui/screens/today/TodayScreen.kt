@@ -1,5 +1,7 @@
 package com.example.foodtracker.ui.screens.today
 
+import androidx.compose.runtime.collectAsState
+import com.example.foodtracker.util.DayClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -108,7 +110,7 @@ fun TodayScreen(
     val scheme = MaterialTheme.colorScheme
     val clearance = bottomBarClearance()
     val weekStart = weekStartOf(state.epochDay)
-    val today = DateUtil.todayEpochDay()
+    val today by DayClock.today.collectAsState()
     val selectDay: (Long) -> Unit = { haptics.light(); vm.setDay(it) }
 
     Scaffold(
