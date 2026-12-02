@@ -134,6 +134,9 @@ interface FoodDao {
     @Query("SELECT * FROM foods WHERE client_uuid = :uuid LIMIT 1")
     suspend fun findByClientUuid(uuid: String): FoodEntity?
 
+    @Query("SELECT * FROM foods WHERE client_uuid IN (:uuids)")
+    suspend fun findByClientUuids(uuids: List<String>): List<FoodEntity>
+
     @Query("SELECT * FROM foods WHERE is_custom = 1")
     suspend fun getAllCustom(): List<FoodEntity>
 
@@ -201,6 +204,10 @@ interface FoodDao {
 
 @Dao
 interface FoodLogDao {
+    /** Entries of one food dated before [beforeEpochDay]. A recipe is locked once this is non-zero. */
+    @Query("SELECT COUNT(*) FROM food_log WHERE food_id = :foodId AND date_epoch_day < :beforeEpochDay")
+    suspend fun countForFoodBefore(foodId: Long, beforeEpochDay: Long): Int
+
     /** Every day with at least one entry, oldest first — streaks read this. */
     @Query("SELECT DISTINCT date_epoch_day FROM food_log ORDER BY date_epoch_day ASC")
     fun observeLoggedDays(): Flow<List<Long>>
@@ -311,6 +318,9 @@ interface WeightLogDao {
 
     @Query("SELECT * FROM weight_log ORDER BY date_epoch_day DESC LIMIT 1")
     fun observeLatest(): Flow<WeightLogEntity?>
+
+    @Query("SELECT * FROM weight_log WHERE date_epoch_day <= :day ORDER BY date_epoch_day DESC LIMIT :limit")
+    fun observeUpTo(day: Long, limit: Int): Flow<List<WeightLogEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: WeightLogEntity): Long

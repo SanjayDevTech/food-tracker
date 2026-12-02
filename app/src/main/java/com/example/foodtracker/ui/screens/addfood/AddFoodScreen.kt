@@ -4,6 +4,9 @@ import com.example.foodtracker.ui.components.OptionGrid
 import com.example.foodtracker.ui.components.atoms.AppTextField
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.ChefHat
+import com.example.foodtracker.ui.components.atoms.IconCircle
 import com.composables.icons.lucide.Sparkles
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -96,6 +99,8 @@ import com.example.foodtracker.ui.theme.Spacing
 fun AddFoodScreen(
     onBack: () -> Unit,
     prefillBarcode: String? = null,
+    /** Open the recipe builder instead of typing values in. */
+    onBuildFromIngredients: () -> Unit = {},
 ) {
     val vm: AddFoodViewModel = appViewModel { AddFoodViewModel(it.repository, it.profileStore) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -224,7 +229,7 @@ fun AddFoodScreen(
                         haptics.confirm()
                         vm.save()
                     },
-                    enabled = state.name.isNotBlank(),
+                    enabled = state.name.isNotBlank() && !state.saving && !state.saved,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(Spacing.gutter),
@@ -242,6 +247,14 @@ fun AddFoodScreen(
             // one section ends and the next begins.
             verticalArrangement = Arrangement.spacedBy(Spacing.xxl),
         ) {
+            // The other way to make a custom food: add up what went into it
+            // rather than typing or asking AI for its totals. Not offered for
+            // a scanned barcode — that form is for a packaged product.
+            if (prefillBarcode.isNullOrBlank()) {
+                item("from-ingredients") {
+                    BuildFromIngredientsRow(onClick = { haptics.light(); onBuildFromIngredients() })
+                }
+            }
             item("basics") {
                 BasicsSection(
                     state = state,
@@ -289,6 +302,36 @@ fun AddFoodScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun BuildFromIngredientsRow(onClick: () -> Unit) {
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(vertical = Spacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconCircle(icon = Lucide.ChefHat)
+            Spacer(Modifier.width(Spacing.m))
+            Column(Modifier.weight(1f)) {
+                Text("Build from ingredients", style = AppText.titleM)
+                Text(
+                    "Pick what went in, like 2 eggs, an onion and a spoon of oil",
+                    style = AppText.bodyS,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                Lucide.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        AppDivider()
     }
 }
 

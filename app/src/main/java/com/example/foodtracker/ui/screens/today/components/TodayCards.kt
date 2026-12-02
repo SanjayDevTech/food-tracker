@@ -1,5 +1,12 @@
 package com.example.foodtracker.ui.screens.today.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import com.composables.icons.lucide.Undo2
+import androidx.compose.runtime.collectAsState
+import com.example.foodtracker.util.DayClock
 import com.example.foodtracker.ui.theme.Rich
 import com.composables.icons.lucide.Heart
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -94,7 +101,7 @@ fun TodayHeader(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val today = DateUtil.todayEpochDay()
+    val today by DayClock.today.collectAsState()
     var picking by remember { mutableStateOf(false) }
     val hour = LocalTime.now().hour
     val greeting = when {
@@ -111,8 +118,37 @@ fun TodayHeader(
             .padding(start = Spacing.gutter, end = Spacing.s, top = Spacing.m, bottom = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(greeting, style = AppText.bodyS, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val past = epochDay != today
+        val haptics = com.example.foodtracker.ui.rememberAppHaptics()
+        Column(
+            Modifier
+                .weight(1f)
+                // On a past day the whole title block is the way back: the
+                // "Back to today" line alone is ~20dp tall, and the greeting's
+                // AnimatedContent clips touches to it, so the date beneath
+                // joins it as one target rather than sitting dead under it.
+                .then(
+                    if (past) {
+                        Modifier
+                            .clip(RoundedCornerShape(Radius.sm))
+                            .clickable(role = Role.Button, onClickLabel = "Back to today") {
+                                haptics.light(); onSelectDay(today)
+                            }
+                    } else Modifier
+                ),
+        ) {
+            // On a past day the greeting line becomes the way back to today:
+            // the header row has no room for another pill beside the date
+            // without squeezing the title, and "Good afternoon" says nothing
+            // about last Tuesday anyway.
+            AnimatedContent(
+                targetState = past,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "greeting",
+            ) { isPast ->
+                if (isPast) BackToToday()
+                else Text(greeting, style = AppText.bodyS, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(DateUtil.formatHeader(epochDay), style = AppText.headline, color = scheme.onSurface, maxLines = 1)
         }
         PeriodPill(
@@ -208,5 +244,18 @@ fun ClosingQuote(modifier: Modifier = Modifier) {
             )
             Text("for everyday eating", style = AppText.bodyS, color = scheme.onSurfaceVariant)
         }
+    }
+}
+
+/** "↺ Back to today", in the greeting's place on a past day; the title block around it takes the tap. */
+@Composable
+private fun BackToToday() {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Lucide.Undo2, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(Spacing.xs))
+        Text("Back to today", style = AppText.bodyS, color = scheme.primary, maxLines = 1)
     }
 }

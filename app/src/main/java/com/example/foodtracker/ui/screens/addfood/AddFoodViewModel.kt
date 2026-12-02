@@ -29,7 +29,13 @@ data class AddFoodFormState(
     val barcode: String? = null,
     val category: FoodCategory = FoodCategory.Custom,
     val servingGrams: String = "100",
-    val servingLabel: String = "1 serving (100 g)",
+    val servingLabel: String = autoServingLabel("100")!!,
+    /**
+     * The label is still the generated "1 serving (X g)", so it follows the
+     * grams. Turned off as soon as the label is typed over (or an AI result
+     * names the serving), and never touched again after that.
+     */
+    val servingLabelIsAuto: Boolean = true,
     /**
      * Named sizes for this food, when it has them — from the AI autofill or
      * carried over from a scanned product. Empty is the common case and lets
@@ -77,6 +83,8 @@ data class AddFoodFormState(
     val essentialAminoAcids: String = "",
     val leucine: String = "",
     val saved: Boolean = false,
+    /** A save is in flight: a second tap must not insert the food twice. */
+    val saving: Boolean = false,
     /** Whether the "Ask AI" affordance is available (global setting is on). */
     val aiEnabled: Boolean = false,
     /** Current stage of the two-pass AI autofill (Idle when not running). */
@@ -160,7 +168,7 @@ class AddFoodViewModel(
     }
 
     fun update(transform: (AddFoodFormState) -> AddFoodFormState) {
-        _state.update(transform)
+        _state.update { old -> followServingLabel(old, transform(old)) }
     }
 
     /**
@@ -185,6 +193,28 @@ class AddFoodViewModel(
             )
         }
         aiJob = viewModelScope.launch {
+            try {
+                runAutofill(name, brand, instructions)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Anything unexpected ends the lookup with a message instead of
+                // taking the screen down with it.
+                android.util.Log.w("AddFoodViewModel", "AI autofill failed", e)
+                _state.update {
+                    it.copy(
+                        aiStep = AiStep.Idle,
+                        aiStartedAt = 0L,
+                        aiError = "Couldn't fetch nutrition. Check your key and connection, then try again.",
+                    )
+                }
+                aiJob = null
+            }
+        }
+    }
+
+    private suspend fun runAutofill(name: String, brand: String, instructions: String) {
+        run {
             val provider = profileStore.aiProvider.first()
             val key = profileStore.aiApiKey.first()
             val aiModel = provider.modelFromId(profileStore.aiModelId.first())
@@ -200,7 +230,7 @@ class AddFoodViewModel(
                         aiError = "Add your ${provider.displayName} API key in Settings first.",
                     )
                 }
-                return@launch
+                return
             }
             _state.update { it.copy(aiVerifies = verifies) }
 
@@ -214,16 +244,24 @@ class AddFoodViewModel(
                             ?: "Couldn't fetch nutrition. Check your key and connection, then try again.",
                     )
                 }
-                return@launch
+                return
             }
             // Prefill immediately, then run the verification pass unless skipped.
             applyResult(first)
 
             if (verifies) {
+                // What the first pass wrote, so the verify result only replaces
+                // fields still holding it: the form stays editable while
+                // "Verifying…" runs, and an edit made then is the user's.
+                val firstPass = _state.value
                 _state.update { it.copy(aiStep = AiStep.Verifying) }
                 val verified =
                     repository.verifyAiNutrition(name, brand, first, instructions, provider, model, key)
-                if (verified != null) applyResult(verified)
+                if (verified != null) {
+                    _state.update { current ->
+                        mergeVerified(current, firstPass, firstPass.withResult(verified))
+                    }
+                }
             }
 
             // Brief "done" beat so the success animation reads before dismissing.
@@ -236,56 +274,7 @@ class AddFoodViewModel(
 
     /** Write an AI result into the form on the per-serving basis. */
     private fun applyResult(result: AiNutrition) {
-        val n = result.nutrients
-        _state.update { s ->
-            s.copy(
-                aiError = null,
-                // AI returns a typical serving + per-serving values; set the
-                // serving and enter values on the PerServing basis so the save
-                // path scales them to per-100 g for storage.
-                category = result.category,
-                servingGrams = result.servingGrams.formatGrams(),
-                servingLabel = result.servingLabel,
-                servingVariants = result.servingVariants,
-                basis = NutritionBasis.PerServing,
-                calories = n.calories.formatField(),
-                carbs = n.carbs.formatField(),
-                sugar = n.sugar.formatField(),
-                freeSugar = n.freeSugar.formatField(),
-                fiber = n.fiber.formatField(),
-                protein = n.protein.formatField(),
-                fat = n.fat.formatField(),
-                saturatedFat = n.saturatedFat.formatField(),
-                omega3 = n.omega3.formatField(),
-                sodium = n.sodium.formatField(),
-                cholesterol = n.cholesterol.formatField(),
-                calcium = n.calcium.formatField(),
-                iron = n.iron.formatField(),
-                magnesium = n.magnesium.formatField(),
-                potassium = n.potassium.formatField(),
-                zinc = n.zinc.formatField(),
-                phosphorus = n.phosphorus.formatField(),
-                selenium = n.selenium.formatField(),
-                copper = n.copper.formatField(),
-                manganese = n.manganese.formatField(),
-                choline = n.choline.formatField(),
-                vitaminA = n.vitaminA.formatField(),
-                vitaminC = n.vitaminC.formatField(),
-                vitaminD = n.vitaminD.formatField(),
-                vitaminE = n.vitaminE.formatField(),
-                vitaminK = n.vitaminK.formatField(),
-                vitaminB12 = n.vitaminB12.formatField(),
-                folate = n.folate.formatField(),
-                vitaminB1 = n.vitaminB1.formatField(),
-                vitaminB2 = n.vitaminB2.formatField(),
-                vitaminB3 = n.vitaminB3.formatField(),
-                vitaminB6 = n.vitaminB6.formatField(),
-                solubleFiber = n.solubleFiber.formatField(),
-                insolubleFiber = n.insolubleFiber.formatField(),
-                essentialAminoAcids = n.essentialAminoAcids.formatField(),
-                leucine = n.leucine.formatField(),
-            )
-        }
+        _state.update { it.withResult(result) }
     }
 
     /** Pre-fill just the barcode field — the rest of the form starts blank for manual entry. */
@@ -295,7 +284,8 @@ class AddFoodViewModel(
 
     fun save() {
         val s = _state.value
-        if (s.name.isBlank()) return
+        if (s.name.isBlank() || s.saving || s.saved) return
+        _state.update { it.copy(saving = true) }
         val servingGrams = s.servingGrams.toDoubleOrNull()?.takeIf { it > 0 } ?: 100.0
         val servingLabel = s.servingLabel.ifBlank { "1 serving (${servingGrams.toInt()} g)" }
         val entered = Nutrients(
@@ -342,6 +332,17 @@ class AddFoodViewModel(
             NutritionBasis.PerServing -> entered * (100.0 / servingGrams)
         }
         viewModelScope.launch {
+            try {
+                saveFood(s, servingGrams, servingLabel, per100g)
+                _state.update { it.copy(saved = true) }
+            } finally {
+                _state.update { it.copy(saving = false) }
+            }
+        }
+    }
+
+    private suspend fun saveFood(s: AddFoodFormState, servingGrams: Double, servingLabel: String, per100g: Nutrients) {
+        run {
             repository.upsertFood(
                 FoodEntity.fromNutrientsPer100g(
                     name = s.name.trim(),
@@ -361,9 +362,142 @@ class AddFoodViewModel(
                     n = per100g,
                 )
             )
-            _state.update { it.copy(saved = true) }
         }
     }
+}
+
+/** The form with an AI result written in, on the per-serving basis. */
+internal fun AddFoodFormState.withResult(result: AiNutrition): AddFoodFormState {
+    val n = result.nutrients
+    return copy(
+        aiError = null,
+        // AI returns a typical serving + per-serving values; set the
+        // serving and enter values on the PerServing basis so the save
+        // path scales them to per-100 g for storage.
+        category = result.category,
+        servingGrams = result.servingGrams.formatGrams(),
+        servingLabel = result.servingLabel,
+        servingLabelIsAuto = false,
+        servingVariants = result.servingVariants,
+        basis = NutritionBasis.PerServing,
+        calories = n.calories.formatField(),
+        carbs = n.carbs.formatField(),
+        sugar = n.sugar.formatField(),
+        freeSugar = n.freeSugar.formatField(),
+        fiber = n.fiber.formatField(),
+        protein = n.protein.formatField(),
+        fat = n.fat.formatField(),
+        saturatedFat = n.saturatedFat.formatField(),
+        omega3 = n.omega3.formatField(),
+        sodium = n.sodium.formatField(),
+        cholesterol = n.cholesterol.formatField(),
+        calcium = n.calcium.formatField(),
+        iron = n.iron.formatField(),
+        magnesium = n.magnesium.formatField(),
+        potassium = n.potassium.formatField(),
+        zinc = n.zinc.formatField(),
+        phosphorus = n.phosphorus.formatField(),
+        selenium = n.selenium.formatField(),
+        copper = n.copper.formatField(),
+        manganese = n.manganese.formatField(),
+        choline = n.choline.formatField(),
+        vitaminA = n.vitaminA.formatField(),
+        vitaminC = n.vitaminC.formatField(),
+        vitaminD = n.vitaminD.formatField(),
+        vitaminE = n.vitaminE.formatField(),
+        vitaminK = n.vitaminK.formatField(),
+        vitaminB12 = n.vitaminB12.formatField(),
+        folate = n.folate.formatField(),
+        vitaminB1 = n.vitaminB1.formatField(),
+        vitaminB2 = n.vitaminB2.formatField(),
+        vitaminB3 = n.vitaminB3.formatField(),
+        vitaminB6 = n.vitaminB6.formatField(),
+        solubleFiber = n.solubleFiber.formatField(),
+        insolubleFiber = n.insolubleFiber.formatField(),
+        essentialAminoAcids = n.essentialAminoAcids.formatField(),
+        leucine = n.leucine.formatField(),
+    )
+}
+
+/**
+ * The verify pass's values, but only where the form still shows the first
+ * pass's: [current] is the form now, [firstPass] what the first pass left,
+ * [verified] what the verify pass would make of [firstPass]. A switched
+ * basis means every number was re-entered, so nothing is replaced.
+ */
+internal fun mergeVerified(
+    current: AddFoodFormState,
+    firstPass: AddFoodFormState,
+    verified: AddFoodFormState,
+): AddFoodFormState {
+    if (current.basis != firstPass.basis) return current
+    fun <T> pick(cur: T, first: T, new: T): T = if (cur == first) new else cur
+    return current.copy(
+        category = pick(current.category, firstPass.category, verified.category),
+        servingGrams = pick(current.servingGrams, firstPass.servingGrams, verified.servingGrams),
+        servingLabel = pick(current.servingLabel, firstPass.servingLabel, verified.servingLabel),
+        servingVariants = pick(current.servingVariants, firstPass.servingVariants, verified.servingVariants),
+        calories = pick(current.calories, firstPass.calories, verified.calories),
+        carbs = pick(current.carbs, firstPass.carbs, verified.carbs),
+        sugar = pick(current.sugar, firstPass.sugar, verified.sugar),
+        freeSugar = pick(current.freeSugar, firstPass.freeSugar, verified.freeSugar),
+        fiber = pick(current.fiber, firstPass.fiber, verified.fiber),
+        protein = pick(current.protein, firstPass.protein, verified.protein),
+        fat = pick(current.fat, firstPass.fat, verified.fat),
+        saturatedFat = pick(current.saturatedFat, firstPass.saturatedFat, verified.saturatedFat),
+        omega3 = pick(current.omega3, firstPass.omega3, verified.omega3),
+        sodium = pick(current.sodium, firstPass.sodium, verified.sodium),
+        cholesterol = pick(current.cholesterol, firstPass.cholesterol, verified.cholesterol),
+        calcium = pick(current.calcium, firstPass.calcium, verified.calcium),
+        iron = pick(current.iron, firstPass.iron, verified.iron),
+        magnesium = pick(current.magnesium, firstPass.magnesium, verified.magnesium),
+        potassium = pick(current.potassium, firstPass.potassium, verified.potassium),
+        zinc = pick(current.zinc, firstPass.zinc, verified.zinc),
+        phosphorus = pick(current.phosphorus, firstPass.phosphorus, verified.phosphorus),
+        selenium = pick(current.selenium, firstPass.selenium, verified.selenium),
+        copper = pick(current.copper, firstPass.copper, verified.copper),
+        manganese = pick(current.manganese, firstPass.manganese, verified.manganese),
+        choline = pick(current.choline, firstPass.choline, verified.choline),
+        vitaminA = pick(current.vitaminA, firstPass.vitaminA, verified.vitaminA),
+        vitaminC = pick(current.vitaminC, firstPass.vitaminC, verified.vitaminC),
+        vitaminD = pick(current.vitaminD, firstPass.vitaminD, verified.vitaminD),
+        vitaminE = pick(current.vitaminE, firstPass.vitaminE, verified.vitaminE),
+        vitaminK = pick(current.vitaminK, firstPass.vitaminK, verified.vitaminK),
+        vitaminB12 = pick(current.vitaminB12, firstPass.vitaminB12, verified.vitaminB12),
+        folate = pick(current.folate, firstPass.folate, verified.folate),
+        vitaminB1 = pick(current.vitaminB1, firstPass.vitaminB1, verified.vitaminB1),
+        vitaminB2 = pick(current.vitaminB2, firstPass.vitaminB2, verified.vitaminB2),
+        vitaminB3 = pick(current.vitaminB3, firstPass.vitaminB3, verified.vitaminB3),
+        vitaminB6 = pick(current.vitaminB6, firstPass.vitaminB6, verified.vitaminB6),
+        solubleFiber = pick(current.solubleFiber, firstPass.solubleFiber, verified.solubleFiber),
+        insolubleFiber = pick(current.insolubleFiber, firstPass.insolubleFiber, verified.insolubleFiber),
+        essentialAminoAcids = pick(current.essentialAminoAcids, firstPass.essentialAminoAcids, verified.essentialAminoAcids),
+        leucine = pick(current.leucine, firstPass.leucine, verified.leucine),
+    )
+}
+
+/** "1 serving (30 g)" for grams text "30"; null while the grams don't parse. */
+internal fun autoServingLabel(gramsText: String): String? =
+    gramsText.toDoubleOrNull()?.takeIf { it > 0 }?.let { "1 serving (${it.formatGrams()} g)" }
+
+/**
+ * Keep an auto-generated serving label in step with the grams.
+ *
+ * The label used to be set once to "1 serving (100 g)" and then left, so
+ * changing the grams to 30 saved a food whose serving said 100 g. A label the
+ * user typed is theirs and is never rewritten.
+ */
+internal fun followServingLabel(old: AddFoodFormState, new: AddFoodFormState): AddFoodFormState {
+    if (new.servingLabel != old.servingLabel) {
+        // Typed over: still auto only if what's there now is the auto text.
+        return new.copy(servingLabelIsAuto = new.servingLabel == autoServingLabel(new.servingGrams))
+    }
+    if (new.servingGrams != old.servingGrams && new.servingLabelIsAuto) {
+        // Half-typed grams ("" on the way to "30") leave the label as it was.
+        val label = autoServingLabel(new.servingGrams) ?: return new
+        return new.copy(servingLabel = label)
+    }
+    return new
 }
 
 private fun String.toDoubleOrZero(): Double = this.toDoubleOrNull() ?: 0.0

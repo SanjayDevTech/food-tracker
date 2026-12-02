@@ -173,7 +173,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                         range = 18f..200f,
                         steps = 0,
                         unit = "kg",
-                        onChange = { vm.updateDraft { p -> p.copy(weightKg = ((it * 10).toInt() / 10.0)) } },
+                        onChange = { vm.updateDraft { p -> p.copy(weightKg = (it * 10).roundToInt() / 10.0) } },
                         valueFormatter = { "%.1f".format(Locale.US, it) },
                         granularity = 1f,
                         stepBy = 0.1f,
@@ -404,7 +404,7 @@ private fun GoalWeightSlider(
         range = range,
         steps = 0,
         unit = "kg",
-        onChange = { onUpdate { p -> p.copy(goalWeightKg = ((it * 10).toInt() / 10.0)) } },
+        onChange = { onUpdate { p -> p.copy(goalWeightKg = (it * 10).roundToInt() / 10.0) } },
         valueFormatter = { "%.1f".format(Locale.US, it) },
         granularity = 1f,
         stepBy = 0.1f,
@@ -439,8 +439,8 @@ private fun SliderRow(
             Spacer(Modifier.weight(1f))
             NumberStepper(
                 value = "${valueFormatter(value)} $unit",
-                onDecrement = { onChange((value - stepBy).coerceIn(range.start, range.endInclusive)) },
-                onIncrement = { onChange((value + stepBy).coerceIn(range.start, range.endInclusive)) },
+                onDecrement = { onChange(stepValue(value, -stepBy, range)) },
+                onIncrement = { onChange(stepValue(value, stepBy, range)) },
                 decrementEnabled = value > range.start,
                 incrementEnabled = value < range.endInclusive,
             )
@@ -453,4 +453,17 @@ private fun SliderRow(
             granularity = granularity,
         )
     }
+}
+
+/**
+ * [value] moved by [step], landing exactly on a multiple of |step|.
+ *
+ * Float steps of 0.1 drift: 72.0f + 0.1f is 72.0999…, which the caller's
+ * one-decimal rounding then truncated back to 72.0, so + did nothing. Done in
+ * Double and snapped to the step's grid, each tap moves exactly one tick.
+ */
+internal fun stepValue(value: Float, step: Float, range: ClosedFloatingPointRange<Float>): Float {
+    val size = kotlin.math.abs(step.toDouble())
+    val ticks = kotlin.math.round((value.toDouble() + step.toDouble()) / size)
+    return (ticks * size).toFloat().coerceIn(range.start, range.endInclusive)
 }

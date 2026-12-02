@@ -1,5 +1,6 @@
 package com.example.foodtracker.ui.screens.barcode
 
+import com.example.foodtracker.domain.MealTiming
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.foodtracker.data.BarcodeProduct
@@ -28,6 +29,8 @@ data class BarcodeUiState(
     val notFound: Boolean = false,
     val error: String? = null,
     val isLoading: Boolean = false,
+    /** The log write is in flight: a second tap must not log twice. */
+    val saving: Boolean = false,
 ) {
     /** True once a scan has produced something to log. */
     val resolved: Boolean get() = product != null || cached != null
@@ -62,13 +65,37 @@ fun BarcodeUiState.previewFood(): FoodEntity? = when {
     else -> cached
 }
 
-class BarcodeViewModel(private val repository: FoodRepository) : ViewModel() {
+class BarcodeViewModel(
+    private val repository: FoodRepository,
+    /** The day scans are logged into. */
+    private val day: Long = DateUtil.todayEpochDay(),
+) : ViewModel() {
 
     private val _state = MutableStateFlow(BarcodeUiState())
     val state: StateFlow<BarcodeUiState> = _state.asStateFlow()
 
-    fun onBarcode(barcode: String) {
+    /**
+     * The code just dismissed, ignored while it stays in front of the camera.
+     * Dismissing a result with the packet still in frame used to read it
+     * again at once and reopen the sheet you had just closed.
+     */
+    private var suppressCode: String? = null
+    private var suppressSeenAtNanos = 0L
+
+    /**
+     * A code read by the camera, or typed in ([manual]). A typed code is
+     * always looked up; a camera read of the code just dismissed is ignored
+     * until the camera has gone [SUPPRESS_NANOS] without seeing it.
+     */
+    fun onBarcode(barcode: String, manual: Boolean = false) {
         if (!_state.value.scanning) return
+        if (!manual && barcode == suppressCode) {
+            val now = System.nanoTime()
+            val stillInFrame = now - suppressSeenAtNanos < SUPPRESS_NANOS
+            suppressSeenAtNanos = now
+            if (stillInFrame) return
+        }
+        suppressCode = null
         _state.update {
             it.copy(
                 scanning = false,
@@ -111,8 +138,22 @@ class BarcodeViewModel(private val repository: FoodRepository) : ViewModel() {
         _state.update { it.copy(basis = basis) }
     }
 
+    /** Back to scanning, ignoring the code just dismissed while it stays in view. */
     fun retry() {
+        suppressCode = _state.value.lastBarcode
+        suppressSeenAtNanos = System.nanoTime()
         _state.update { BarcodeUiState() }
+    }
+
+    /** Look the same code up again: the Retry after a failed lookup. */
+    fun retryLookup() {
+        val code = _state.value.lastBarcode ?: return retry()
+        _state.update { BarcodeUiState() }
+        onBarcode(code, manual = true)
+    }
+
+    private companion object {
+        const val SUPPRESS_NANOS = 1_500_000_000L
     }
 
     /**
@@ -137,27 +178,53 @@ class BarcodeViewModel(private val repository: FoodRepository) : ViewModel() {
         onDone: () -> Unit,
     ) {
         val s = _state.value
+        if (s.saving || !s.resolved) return
+        _state.update { it.copy(saving = true) }
         viewModelScope.launch {
+            try {
+                writeLog(s, meal, grams, servings, servingLabel)
+                onDone()
+            } finally {
+                _state.update { it.copy(saving = false) }
+            }
+        }
+    }
+
+    private suspend fun writeLog(
+        s: BarcodeUiState,
+        meal: MealType,
+        grams: Double,
+        servings: Double,
+        servingLabel: String,
+    ) {
+        run {
             val food = when {
                 s.product != null -> repository.commitBarcodeProduct(
                     product = s.product,
                     basis = s.basis,
                 )
                 s.cached != null -> s.cached
-                else -> return@launch
+                else -> return
             }
             repository.addFoodLog(
                 FoodLogEntity(
                     foodId = food.id,
-                    dateEpochDay = DateUtil.todayEpochDay(),
+                    dateEpochDay = day,
                     mealType = meal.name,
                     servings = servings,
                     grams = grams,
                     servingLabel = servingLabel,
-                    loggedAtMillis = System.currentTimeMillis(),
+                    // The meal's usual time on a past day; now (or the meal's
+                    // time, if earlier) today. The same rule as the picker.
+                    loggedAtMillis = MealTiming.toMillis(
+                        day,
+                        MealTiming.defaultFor(
+                            meal, day, DateUtil.todayEpochDay(), java.time.LocalTime.now(), MealType.currentForTime(),
+                        ),
+                        DateUtil.zoneId(),
+                    ),
                 )
             )
-            onDone()
         }
     }
 }

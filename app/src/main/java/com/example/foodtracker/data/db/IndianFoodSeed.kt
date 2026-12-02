@@ -94,7 +94,7 @@ object IndianFoodSeed {
      * Covers `assets/food_catalogue.json` too: bump it when that file changes,
      * so existing installs pick up added or corrected catalogue foods.
      */
-    const val SEED_VERSION = 27
+    const val SEED_VERSION = 28
 
     private fun food(
         name: String,
@@ -1632,5 +1632,108 @@ object IndianFoodSeed {
                 sodium = 4.0, calcium = 6.0, iron = 0.42, magnesium = 2.0, potassium = 52.0,
                 zinc = 0.22, phosphorus = 4.0, selenium = 0.8, copper = 0.04, manganese = 0.08,
                 vitaminC = 0.5, vitaminB2 = 0.04, vitaminB3 = 0.12, vitaminB6 = 0.02, folate = 2.0)),
+
+        // ---------- COOKING OILS ----------
+        // Here so a recipe can name the oil it was cooked in. Built from the
+        // CookingOil enum rather than typed out, so the fat a recipe adds and
+        // the fat the "Cooked in" picker swaps can never disagree. Ghee and
+        // butter are already above, under dairy.
+        oilFood(CookingOil.Groundnut, "Groundnut Oil", "1362fbab-d4ee-4714-8f53-75b2cca276e1"),
+        oilFood(CookingOil.Gingelly, "Gingelly Oil (Sesame)", "afc0721a-0ad7-4a2f-88c6-b9554dcad963"),
+        oilFood(CookingOil.Coconut, "Coconut Oil", "eb8a0b2a-2d2b-4b3a-865e-335de85b0e06"),
+        oilFood(CookingOil.Palmolein, "Palmolein Oil", "4d73961c-5235-41cd-8baf-40a38f99e1d5"),
+        oilFood(CookingOil.Sunflower, "Sunflower Oil", "a99f3a4a-a676-4efa-bdef-6d3e1228934b"),
+        oilFood(CookingOil.Mustard, "Mustard Oil", "c722a6c5-fb42-4a6f-b27b-8cf98cca74bd"),
+
+        // ---------- RAW INGREDIENTS ----------
+        // The main things a home recipe is built from, as they go into the pan:
+        // raw, uncooked, unsalted. USDA SR Legacy, single ingredients. Trace
+        // spices (turmeric, chilli powder, salt) are left out on purpose: at a
+        // pinch they move nothing worth tracking.
+        food("Small Onion (Shallot, raw)", "b0015a92-af87-4c5b-ae4c-ca6d3acda839", FoodCategory.Vegetable, 25.0, "5 small onions (25 g)",
+            Nutrients(calories = 72.0, carbs = 16.8, sugar = 7.9, fiber = 3.2, protein = 2.5, fat = 0.1, sodium = 12.0,
+                calcium = 37.0, iron = 1.2, magnesium = 21.0, potassium = 334.0, zinc = 0.40, phosphorus = 60.0,
+                selenium = 1.2, copper = 0.09, manganese = 0.29, vitaminA = 1.0, vitaminC = 8.0, vitaminE = 0.04,
+                vitaminK = 0.8, vitaminB1 = 0.06, vitaminB2 = 0.02, vitaminB3 = 0.20, vitaminB6 = 0.35,
+                folate = 34.0).detail(solubleFiberFraction = 0.22),
+            servingVariants = listOf(ServingVariant("5 onions", 25.0), ServingVariant("1 onion", 5.0), ServingVariant("10 onions", 50.0))),
+        food("Egg (raw)", "f81ad5fa-49aa-416b-9a3b-edf50e4d873c", FoodCategory.Protein, 50.0, "1 egg (50 g)",
+            Nutrients(calories = 143.0, carbs = 0.7, sugar = 0.4, protein = 12.6, fat = 9.5, saturatedFat = 3.1,
+                omega3 = 0.10, cholesterol = 372.0, sodium = 142.0, calcium = 56.0, iron = 1.75,
+                magnesium = 12.0, potassium = 138.0, zinc = 1.29, phosphorus = 198.0, selenium = 30.7,
+                copper = 0.07, manganese = 0.03, choline = 294.0, vitaminA = 160.0, vitaminD = 2.0, vitaminE = 1.05,
+                vitaminK = 0.3, vitaminB1 = 0.04, vitaminB2 = 0.46, vitaminB3 = 0.08, vitaminB6 = 0.17,
+                vitaminB12 = 0.89, folate = 47.0).detail(amino = AA_EGG),
+            servingVariants = listOf(
+                ServingVariant("Medium", 50.0),
+                ServingVariant("Small", 44.0),
+                ServingVariant("Large", 60.0),
+            )),
+        food("Garlic (raw)", "ed37cb34-c56b-41a4-a4b6-c851df0e297d", FoodCategory.Vegetable, 9.0, "3 cloves (9 g)",
+            Nutrients(calories = 149.0, carbs = 33.1, sugar = 1.0, fiber = 2.1, protein = 6.4, fat = 0.5, saturatedFat = 0.09,
+                sodium = 17.0, calcium = 181.0, iron = 1.7, magnesium = 25.0, potassium = 401.0, zinc = 1.16,
+                phosphorus = 153.0, selenium = 14.2, copper = 0.30, manganese = 1.67, choline = 23.2, vitaminC = 31.2,
+                vitaminE = 0.08, vitaminK = 1.7, vitaminB1 = 0.20, vitaminB2 = 0.11, vitaminB3 = 0.70, vitaminB6 = 1.24,
+                folate = 3.0).detail(solubleFiberFraction = 0.30),
+            servingVariants = listOf(ServingVariant("3 cloves", 9.0), ServingVariant("1 clove", 3.0), ServingVariant("6 cloves", 18.0))),
+        food("Ginger (raw)", "ef3f5f1a-207e-4800-be96-56dca549ec55", FoodCategory.Vegetable, 10.0, "1 inch piece (10 g)",
+            Nutrients(calories = 80.0, carbs = 17.8, sugar = 1.7, fiber = 2.0, protein = 1.8, fat = 0.75, saturatedFat = 0.20,
+                sodium = 13.0, calcium = 16.0, iron = 0.6, magnesium = 43.0, potassium = 415.0, zinc = 0.34,
+                phosphorus = 34.0, selenium = 0.7, copper = 0.23, manganese = 0.23, choline = 28.8, vitaminC = 5.0,
+                vitaminE = 0.26, vitaminK = 0.1, vitaminB1 = 0.03, vitaminB2 = 0.03, vitaminB3 = 0.75, vitaminB6 = 0.16,
+                folate = 11.0).detail(solubleFiberFraction = 0.20),
+            servingVariants = listOf(ServingVariant("1 inch", 10.0), ServingVariant("2 inch", 20.0))),
+        food("Green Chilli (raw)", "1ce616b0-c0e5-46da-a909-f68a16a01160", FoodCategory.Vegetable, 10.0, "2 chillies (10 g)",
+            Nutrients(calories = 40.0, carbs = 9.5, sugar = 5.1, fiber = 1.5, protein = 2.0, fat = 0.2, saturatedFat = 0.02,
+                sodium = 7.0, calcium = 18.0, iron = 1.2, magnesium = 25.0, potassium = 340.0, zinc = 0.30,
+                phosphorus = 46.0, selenium = 0.5, copper = 0.17, manganese = 0.24, vitaminA = 59.0, vitaminC = 242.5,
+                vitaminE = 0.69, vitaminK = 14.3, vitaminB1 = 0.09, vitaminB2 = 0.09, vitaminB3 = 0.95, vitaminB6 = 0.28,
+                folate = 23.0).detail(solubleFiberFraction = 0.20),
+            servingVariants = listOf(ServingVariant("2 chillies", 10.0), ServingVariant("1 chilli", 5.0), ServingVariant("4 chillies", 20.0))),
+        food("Potato (raw)", "15995faa-08ab-4492-9873-b5159dcce68b", FoodCategory.Vegetable, 150.0, "1 medium (150 g)",
+            Nutrients(calories = 77.0, carbs = 17.5, sugar = 0.8, fiber = 2.1, protein = 2.0, fat = 0.1, saturatedFat = 0.03,
+                sodium = 6.0, calcium = 12.0, iron = 0.81, magnesium = 23.0, potassium = 425.0, zinc = 0.30,
+                phosphorus = 57.0, selenium = 0.4, copper = 0.11, manganese = 0.15, choline = 12.1, vitaminC = 19.7,
+                vitaminE = 0.01, vitaminK = 2.0, vitaminB1 = 0.08, vitaminB2 = 0.03, vitaminB3 = 1.06, vitaminB6 = 0.30,
+                folate = 15.0).detail(solubleFiberFraction = 0.40)),
+        food("Rice (raw)", "a11b19ff-10d4-4744-9152-469945fd5f0b", FoodCategory.Grain, 90.0, "½ cup (90 g)",
+            Nutrients(calories = 365.0, carbs = 80.0, sugar = 0.1, fiber = 1.3, protein = 7.1, fat = 0.7, saturatedFat = 0.18,
+                sodium = 5.0, calcium = 28.0, iron = 0.8, magnesium = 25.0, potassium = 115.0, zinc = 1.09,
+                phosphorus = 115.0, selenium = 15.1, copper = 0.22, manganese = 1.09, choline = 5.8,
+                vitaminE = 0.11, vitaminK = 0.1, vitaminB1 = 0.07, vitaminB2 = 0.05, vitaminB3 = 1.60, vitaminB6 = 0.16,
+                folate = 8.0).detail(solubleFiberFraction = 0.10),
+            servingVariants = listOf(ServingVariant("½ cup", 90.0), ServingVariant("1 cup", 180.0), ServingVariant("¼ cup", 45.0))),
+        food("Toor Dal (dry)", "80307a2b-1dbc-4ba4-8275-f7a275b40dc9", FoodCategory.Protein, 50.0, "¼ cup (50 g)",
+            Nutrients(calories = 343.0, carbs = 62.8, fiber = 15.0, protein = 21.7, fat = 1.5, saturatedFat = 0.33,
+                sodium = 17.0, calcium = 130.0, iron = 5.23, magnesium = 183.0, potassium = 1392.0, zinc = 2.76,
+                phosphorus = 367.0, selenium = 8.2, copper = 1.06, manganese = 1.79, vitaminB1 = 0.64,
+                vitaminB2 = 0.19, vitaminB3 = 2.97, vitaminB6 = 0.28, folate = 456.0).detail(solubleFiberFraction = 0.15),
+            servingVariants = listOf(ServingVariant("¼ cup", 50.0), ServingVariant("½ cup", 100.0))),
+        food("Tamarind (pulp)", "019cf4a2-a7b0-4a03-8369-b61ac0582197", FoodCategory.Other, 10.0, "lemon-size ball (10 g)",
+            Nutrients(calories = 239.0, carbs = 62.5, sugar = 57.4, fiber = 5.1, protein = 2.8, fat = 0.6, saturatedFat = 0.27,
+                sodium = 28.0, calcium = 74.0, iron = 2.8, magnesium = 92.0, potassium = 628.0, zinc = 0.10,
+                phosphorus = 113.0, selenium = 1.3, copper = 0.09, choline = 8.6, vitaminA = 2.0, vitaminC = 3.5,
+                vitaminE = 0.10, vitaminK = 2.8, vitaminB1 = 0.43, vitaminB2 = 0.15, vitaminB3 = 1.94, vitaminB6 = 0.07,
+                folate = 14.0).detail(solubleFiberFraction = 0.30)),
+    )
+
+    /**
+     * One cooking oil as an ingredient: pure fat, 884 kcal per 100 g, with the
+     * oil-specific fields read straight off [CookingOil]. Measured by the
+     * spoon — a teaspoon of oil is about 5 ml, which weighs about 4.5 g.
+     */
+    private fun oilFood(oil: CookingOil, name: String, uuid: String) = food(
+        name, uuid, FoodCategory.Other, 4.5, "1 tsp (4.5 g)",
+        Nutrients(
+            calories = 884.0,
+            fat = 100.0,
+            saturatedFat = oil.saturatedFat,
+            omega3 = oil.omega3,
+            vitaminE = oil.vitaminE,
+            vitaminK = oil.vitaminK,
+            vitaminA = oil.vitaminA,
+            cholesterol = oil.cholesterol,
+        ),
+        servingVariants = listOf(ServingVariant("1 tsp", 4.5), ServingVariant("1 tbsp", 13.5)),
     )
 }

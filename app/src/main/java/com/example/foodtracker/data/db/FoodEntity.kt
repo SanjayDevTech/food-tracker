@@ -137,7 +137,22 @@ data class FoodEntity(
      * dosa onward, and it is why no separate preselect concept was needed.
      */
     @ColumnInfo(name = "last_oil_amount") val lastOilAmount: String? = null,
+    /**
+     * How many servings the recipe makes, or null when this food is not a recipe.
+     * A recipe is a custom food built from other foods. Its nutrient columns hold
+     * the ingredients added up and divided down to per 100 g, so everything that
+     * reads a food reads a recipe without knowing what it is. The ingredient
+     * list is in [RecipeComponentEntity] and is only read to edit the recipe.
+     */
+    @ColumnInfo(name = "recipe_servings") val recipeServings: Double? = null,
+    /**
+     * Weight of the finished dish when the user weighed it, else null. Null
+     * means the serving weight is the raw ingredients' weight split N ways.
+     */
+    @ColumnInfo(name = "recipe_cooked_grams") val recipeCookedGrams: Double? = null,
 ) {
+    val isRecipe: Boolean get() = recipeServings != null
+
     /** [oilDefault] resolved, tolerating a stored name this build no longer has. */
     val defaultOil: CookingOil
         get() = CookingOil.fromName(oilDefault) ?: CookingOil.Default

@@ -37,8 +37,23 @@ import com.example.foodtracker.ui.theme.Spacing
  * no number in this app is a paragraph.
  */
 
-/** Digits and dots only. The parser downstream accepts nothing else. */
-private fun filterNumeric(raw: String): String = raw.filter { it.isDigit() || it == '.' }
+/**
+ * Digits and one decimal point. A comma is read as the decimal point, since
+ * that is what the keyboard offers in most of Europe: dropping it turned
+ * "12,5" into 125. A second separator is dropped, so the parser downstream
+ * ("12.5".toDouble()) always gets something it can read.
+ */
+internal fun filterNumeric(raw: String): String {
+    val out = StringBuilder(raw.length)
+    var seenPoint = false
+    for (c in raw) {
+        when {
+            c in '0'..'9' -> out.append(c)
+            (c == '.' || c == ',') && !seenPoint -> { out.append('.'); seenPoint = true }
+        }
+    }
+    return out.toString()
+}
 
 @Composable
 fun NumberField(

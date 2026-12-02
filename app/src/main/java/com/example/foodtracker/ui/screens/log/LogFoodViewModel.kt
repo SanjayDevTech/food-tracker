@@ -43,8 +43,11 @@ import kotlinx.coroutines.launch
  */
 enum class LogTab { Recent, Favourites, All, Custom }
 
-/** Sub-filter inside the Custom tab — choose between active and soft-deleted rows. */
-enum class CustomFilter { Visible, Hidden }
+/**
+ * Sub-filter inside the Custom tab: every active custom food, only the ones
+ * built from ingredients, or the soft-deleted ones.
+ */
+enum class CustomFilter { Visible, Recipes, Hidden }
 
 enum class OnlineSearchPhase { Idle, Loading, Empty, Error }
 
@@ -93,7 +96,11 @@ data class LogUiState(
             LogTab.Recent -> recent
             LogTab.Favourites -> favourites
             LogTab.All -> all
-            LogTab.Custom -> if (customFilter == CustomFilter.Hidden) customHidden else customVisible
+            LogTab.Custom -> when (customFilter) {
+                CustomFilter.Visible -> customVisible
+                CustomFilter.Recipes -> customVisible.filter { it.isRecipe }
+                CustomFilter.Hidden -> customHidden
+            }
         }
 }
 
@@ -119,9 +126,33 @@ private fun List<FoodEntity>.matching(query: String): List<FoodEntity> {
 class LogFoodViewModel(
     private val repository: FoodRepository,
     initialMeal: MealType = MealType.Breakfast,
-    /** The day entries go into. */
-    val day: Long = DateUtil.todayEpochDay(),
+    /** The day entries go into, as the route gave it. See [retarget]. */
+    initialDay: Long = DateUtil.todayEpochDay(),
 ) : ViewModel() {
+
+    private val _day = MutableStateFlow(initialDay)
+    /**
+     * The day entries go into. Fixed by the route, not by the clock: a picker
+     * opened at 23:58 keeps logging to the day it was opened for (and says
+     * which day once that is no longer today).
+     */
+    val dayFlow: StateFlow<Long> = _day
+    val day: Long get() = _day.value
+
+    private var target = initialDay to initialMeal
+
+    /**
+     * Point a reused screen at new route arguments. Navigating single-top to
+     * this screen with another day or meal keeps the ViewModel, so without
+     * this it would keep logging to the first one.
+     */
+    fun retarget(day: Long, meal: MealType) {
+        if (target == (day to meal)) return
+        target = day to meal
+        _day.value = day
+        _mealType.value = meal
+        eatenAtOverride.value = null
+    }
 
     /** A time the user picked for the entry being composed; null = the default for the meal. */
     val eatenAtOverride = MutableStateFlow<LocalTime?>(null)
@@ -157,6 +188,9 @@ class LogFoodViewModel(
     private val _customFilter = MutableStateFlow(CustomFilter.Visible)
     private val _mealType = MutableStateFlow(initialMeal)
     private val _selected = MutableStateFlow<FoodEntity?>(null)
+    private val _saving = MutableStateFlow(false)
+    /** A log write is in flight; the confirm button is disabled meanwhile. */
+    val saving: StateFlow<Boolean> = _saving
     private val _variant = MutableStateFlow(ServingVariant.Default)
     private val _servings = MutableStateFlow(1.0)
     /** Oil chosen for the entry being composed. Null = the food's own default. */
@@ -482,7 +516,8 @@ class LogFoodViewModel(
         val food = _selected.value ?: return
         val variant = _variant.value
         val servings = _servings.value
-        if (servings <= 0.0) return
+        if (servings <= 0.0 || _saving.value) return
+        _saving.value = true
         // Only record an oil for foods it actually applies to — a log row for
         // a banana claiming "Palmolein" would be noise in the diary and in any
         // later export.
@@ -490,6 +525,25 @@ class LogFoodViewModel(
         val style = if (food.hasStyleAxis()) state.value.selectedStyle else null
         val oilAmount = if (food.usesOilAmountAxis()) state.value.selectedOilAmount else null
         viewModelScope.launch {
+            try {
+                logIt(food, variant, servings, oil, style, oilAmount)
+                _selected.update { null }
+                onDone()
+            } finally {
+                _saving.value = false
+            }
+        }
+    }
+
+    private suspend fun logIt(
+        food: FoodEntity,
+        variant: ServingVariant,
+        servings: Double,
+        oil: CookingOil?,
+        style: StyleOption?,
+        oilAmount: OilAmount?,
+    ) {
+        run {
             repository.addFoodLog(
                 FoodLogEntity(
                     foodId = food.id,
@@ -505,8 +559,6 @@ class LogFoodViewModel(
                     loggedAtMillis = MealTiming.toMillis(day, eatenAt(_mealType.value), DateUtil.zoneId()),
                 )
             )
-            _selected.update { null }
-            onDone()
         }
     }
 }

@@ -41,8 +41,20 @@ data class LogFoodRoute(
 @Serializable
 data class AddFoodRoute(val prefillBarcode: String? = null)
 
+/** The scanner, logging into [epochDay] and [mealType]. Null means today and the clock's meal. */
 @Serializable
-object BarcodeRoute
+data class BarcodeRoute(val epochDay: Long? = null, val mealType: String? = null)
+
+/**
+ * The recipe builder. Both null: a new recipe. [editId]: edit that recipe in
+ * place (read-only once it has entries from before today). [duplicateOf]: a
+ * new recipe pre-filled from that one.
+ */
+@Serializable
+data class RecipeRoute(
+    val editId: Long? = null,
+    val duplicateOf: Long? = null,
+)
 
 /**
  * @param nutrientKey preselects the nutrient to rank by. Set when arriving from

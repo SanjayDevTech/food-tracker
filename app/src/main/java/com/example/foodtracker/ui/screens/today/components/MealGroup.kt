@@ -40,11 +40,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -285,12 +280,16 @@ private fun MealEntryRow(
     // whatever row lands at index N after a delete.
     val dismissState = key(row.log.id) { rememberSwipeToDismissBoxState() }
 
-    LaunchedEffect(dismissState.currentValue, row.log.id) {
-        if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
+    // settledValue, not currentValue: currentValue flips as the drag crosses
+    // halfway, so a reset there lost to the settle animation that followed
+    // and the row stayed swiped away (and, being "dismissed", undraggable).
+    // That only showed once a delete could be cancelled (a past day's
+    // confirm), because otherwise the row was gone anyway.
+    LaunchedEffect(dismissState.settledValue, row.log.id) {
+        if (dismissState.settledValue != SwipeToDismissBoxValue.Settled) {
             onDelete()
             // Put the box back: the row's removal arrives through the database
-            // flow, and an undo has to be able to restore it. Left dismissed,
-            // a restored row would re-render already swiped away.
+            // flow, and an undo (or a Cancel) has to be able to restore it.
             dismissState.reset()
         }
     }

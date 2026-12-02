@@ -129,6 +129,8 @@ class FoodRepository(
         if (cascadeLogs) {
             // FK CASCADE takes the plan lines with the food row.
             foodDao.delete(id)
+            // ...and its entries, which may include today's.
+            onWidgetDataChanged()
         } else {
             // A hidden food leaves the picker, so it has to leave the plan too:
             // a planned line the user can no longer add is a row that can only
@@ -144,6 +146,7 @@ class FoodRepository(
     suspend fun deleteAllCustomFoods(cascadeLogs: Boolean) {
         if (cascadeLogs) {
             foodDao.deleteAllCustom()
+            onWidgetDataChanged()
         } else {
             planDao.deleteForAllCustomFoods()
             foodDao.hideAllCustom()
@@ -245,7 +248,7 @@ class FoodRepository(
      * Marked `is_custom = 1` so barcode-scanned foods live alongside hand-entered
      * customs (visible in the Custom Foods list, deletable in bulk). Upserts by
      * barcode so future offline browses still find it, and so the freshest values
-     * overwrite any earlier cached row.
+     * overwrite any earlier cached row (keeping that row's id and uuid).
      *
      * [servingGrams] / [servingLabel] override the source-reported serving so the
      * user can edit it on the resolve panel before saving; pass null to keep the
@@ -271,9 +274,23 @@ class FoodRepository(
             servingLabel = finalServingLabel,
             isCustom = true,
             isFavourite = existing?.isFavourite ?: false,
-        ).copy(id = existing?.id ?: 0)
-        val id = foodDao.upsert(row)
-        return row.copy(id = id)
+        )
+        if (existing == null) {
+            val id = foodDao.upsert(row)
+            return row.copy(id = id)
+        }
+        // Re-scan of a saved product: refresh its values in place. Keep the
+        // row's identity (backups and recipes point at its uuid) and the
+        // user's hidden/favourite choices. @Upsert returns -1 on its update
+        // path, so the id must come from the existing row, never from it.
+        val updated = row.copy(
+            id = existing.id,
+            clientUuid = existing.clientUuid,
+            isHidden = existing.isHidden,
+            isFavourite = existing.isFavourite,
+        )
+        foodDao.update(updated)
+        return updated
     }
 
     /** Returns true if the seed was just inserted (i.e. table was empty). */
@@ -389,6 +406,8 @@ class FoodRepository(
             )
         }
         foodDao.upsertAll(updated)
+        // New figures for seeded foods change today's totals too.
+        onWidgetDataChanged()
         return true
     }
 
@@ -488,6 +507,9 @@ class FoodRepository(
     fun observeWeightsForRange(start: Long, end: Long): Flow<List<WeightLogEntity>> =
         weightLogDao.observeForRange(start, end)
     fun observeLatestWeight(): Flow<WeightLogEntity?> = weightLogDao.observeLatest()
+    /** The most recent weigh-ins on or before [day], newest first. */
+    fun observeWeightsUpTo(day: Long, limit: Int): Flow<List<WeightLogEntity>> =
+        weightLogDao.observeUpTo(day, limit)
     suspend fun upsertWeight(entry: WeightLogEntity): Long = weightLogDao.upsert(entry)
     suspend fun deleteWeight(id: Long) = weightLogDao.delete(id)
 }

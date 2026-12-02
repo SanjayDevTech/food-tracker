@@ -202,6 +202,8 @@ fun ServingSheet(
     onDelete: (() -> Unit)? = null,
     /** Label for the destructive row. Only read when [onDelete] is non-null. */
     deleteText: String = "Remove from diary",
+    /** False while the caller's write is in flight, so a double tap logs once. */
+    confirmEnabled: Boolean = true,
     extraBlock: (@Composable () -> Unit)? = null,
 ) {
     // Custom-grams mode is signalled by the sentinel label. In that mode
@@ -258,8 +260,14 @@ fun ServingSheet(
                 .fillMaxWidth()
                 .pointerInput(showDetails) {
                     if (showDetails) return@pointerInput
-                    // Watches drags without consuming them, so dragging down
-                    // still dismisses the sheet as usual.
+                    // Upward movement is consumed here, before the sheet sees
+                    // it. Otherwise the sheet starts its own drag, the details
+                    // then grow it mid-drag, and Material's sheet is left stuck
+                    // swallowing every later touch: no dropdown, stepper or
+                    // scroll works until it is closed. The sheet is already at
+                    // its top, so an upward drag has nothing to do there anyway.
+                    // Downward movement is left alone, so dragging down still
+                    // dismisses the sheet as usual.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         var dy = 0f
@@ -267,11 +275,10 @@ fun ServingSheet(
                             val change = awaitPointerEvent(PointerEventPass.Initial).changes
                                 .firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) break
-                            dy += change.position.y - change.previousPosition.y
-                            if (dy < -dragToOpen) {
-                                showDetails = true
-                                break
-                            }
+                            val step = change.position.y - change.previousPosition.y
+                            dy += step
+                            if (step < 0f) change.consume()
+                            if (dy < -dragToOpen) showDetails = true
                         }
                     }
                 }
@@ -345,6 +352,7 @@ fun ServingSheet(
                 onEatenAtChange = onEatenAtChange,
                 confirmText = confirmText,
                 onConfirm = onConfirm,
+                confirmEnabled = confirmEnabled,
                 onDelete = onDelete,
                 deleteText = deleteText,
             )

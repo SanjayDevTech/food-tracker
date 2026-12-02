@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -32,8 +34,17 @@ import java.util.concurrent.Executors
 fun BarcodeScannerView(
     onBarcode: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * False while a result is on screen: the preview keeps running so it never
+     * freezes, but frames are dropped unread instead of each going through ML
+     * Kit, which was a full decode per frame for as long as a sheet was open.
+     */
+    active: Boolean = true,
 ) {
     val context = LocalContext.current
+    // Read on the analysis thread, so an atomic rather than Compose state.
+    val analysing = remember { AtomicBoolean(active) }
+    SideEffect { analysing.set(active) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val previewView = remember { PreviewView(context) }
     val executor = remember { Executors.newSingleThreadExecutor() }
@@ -60,6 +71,7 @@ fun BarcodeScannerView(
             onBarcode = onBarcode,
             scanner = scanner,
             executor = executor,
+            analysing = analysing,
         )
     }
 
@@ -81,6 +93,7 @@ private fun bindCamera(
     onBarcode: (String) -> Unit,
     scanner: com.google.mlkit.vision.barcode.BarcodeScanner,
     executor: java.util.concurrent.Executor,
+    analysing: AtomicBoolean,
 ) {
     val providerFuture = ProcessCameraProvider.getInstance(context)
     providerFuture.addListener({
@@ -93,7 +106,7 @@ private fun bindCamera(
             .build()
         analysis.setAnalyzer(executor) { imageProxy ->
             val mediaImage = imageProxy.image
-            if (mediaImage == null) {
+            if (mediaImage == null || !analysing.get()) {
                 imageProxy.close()
                 return@setAnalyzer
             }

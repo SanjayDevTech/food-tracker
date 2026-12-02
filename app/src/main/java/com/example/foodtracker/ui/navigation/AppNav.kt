@@ -43,6 +43,7 @@ import com.example.foodtracker.ui.LocalAppContainer
 import com.example.foodtracker.ui.components.sheets.WaterSheet
 import com.example.foodtracker.ui.components.sheets.WeighInSheet
 import com.example.foodtracker.ui.screens.addfood.AddFoodScreen
+import com.example.foodtracker.ui.screens.recipe.RecipeScreen
 import com.example.foodtracker.ui.screens.barcode.BarcodeScreen
 import com.example.foodtracker.ui.screens.log.LogFoodScreen
 import com.example.foodtracker.ui.screens.nutrients.AllNutrientsScreen
@@ -105,7 +106,7 @@ fun AppNav(
             when (link) {
                 is DeepLink.LogMeal -> {
                     val meal = link.mealName?.let { MealType.fromName(it) } ?: MealType.currentForTime()
-                    navController.navigate(LogFoodRoute(meal.name)) { launchSingleTop = true }
+                    navController.navigate(LogFoodRoute(meal.name, com.example.foodtracker.util.DateUtil.todayEpochDay())) { launchSingleTop = true }
                 }
                 DeepLink.OpenWater -> {
                     navController.toBarDestination(BarDestination.Today)
@@ -172,7 +173,7 @@ fun AppNav(
                         current = current,
                         onSelect = { navController.toBarDestination(it) },
                         onAdd = {
-                            navController.navigate(LogFoodRoute(MealType.currentForTime().name)) {
+                            navController.navigate(LogFoodRoute(MealType.currentForTime().name, com.example.foodtracker.util.DateUtil.todayEpochDay())) {
                                 launchSingleTop = true
                             }
                         },
@@ -307,8 +308,9 @@ private fun NavGraphBuilder.graph(
             onOpenWeight = { sheet = TodaySheet.Weight },
         )
         when (sheet) {
-            TodaySheet.Water -> WaterSheet(onDismiss = { sheet = null })
-            TodaySheet.Weight -> WeighInSheet(onDismiss = { sheet = null })
+            // Trends has no day on screen; its sheets log today.
+            TodaySheet.Water -> WaterSheet(com.example.foodtracker.util.DateUtil.todayEpochDay(), onDismiss = { sheet = null })
+            TodaySheet.Weight -> WeighInSheet(com.example.foodtracker.util.DateUtil.todayEpochDay(), onDismiss = { sheet = null })
             null -> Unit
         }
     }
@@ -329,12 +331,16 @@ private fun NavGraphBuilder.graph(
         LogFoodScreen(
             // False until the slide-in has finished; the grid waits for it.
             entered = transition.currentState == EnterExitState.Visible,
+            // Every caller passes the day; today is only a fallback for old saved state.
             epochDay = route.epochDay ?: com.example.foodtracker.util.DateUtil.todayEpochDay(),
             initialMeal = MealType.fromName(route.mealType),
             onBack = { navController.popBackStack() },
-            onScanBarcode = { navController.navigate(BarcodeRoute) },
+            onScanBarcode = { day, meal -> navController.navigate(BarcodeRoute(day, meal.name)) },
             onAddCustomFood = { navController.navigate(AddFoodRoute()) },
+            onBuildRecipe = { navController.navigate(RecipeRoute()) },
             onOpenRichFoods = { navController.navigate(RichFoodsRoute()) },
+            onEditRecipe = { id -> navController.navigate(RecipeRoute(editId = id)) },
+            onDuplicateRecipe = { id -> navController.navigate(RecipeRoute(duplicateOf = id)) },
         )
     }
     composable<AddFoodRoute> { entry ->
@@ -342,15 +348,41 @@ private fun NavGraphBuilder.graph(
         AddFoodScreen(
             prefillBarcode = route.prefillBarcode,
             onBack = { navController.popBackStack() },
+            onBuildFromIngredients = { navController.navigate(RecipeRoute()) },
         )
     }
-    composable<BarcodeRoute> {
+    composable<RecipeRoute> { entry ->
+        val route: RecipeRoute = entry.toRoute()
+        RecipeScreen(
+            editId = route.editId,
+            duplicateOf = route.duplicateOf,
+            onBack = { navController.popBackStack() },
+            // Back to the food picker, past the Add Food form the builder may
+            // have been opened from: the new recipe is waiting in Custom.
+            onSaved = {
+                if (!navController.popBackStack<LogFoodRoute>(inclusive = false)) {
+                    navController.popBackStack()
+                }
+            },
+            // Replace the locked view rather than stacking on it, so back
+            // from the duplicate returns to where the user started.
+            onDuplicate = { id ->
+                navController.navigate(RecipeRoute(duplicateOf = id)) {
+                    popUpTo<RecipeRoute> { inclusive = true }
+                }
+            },
+        )
+    }
+    composable<BarcodeRoute> { entry ->
+        val route: BarcodeRoute = entry.toRoute()
         BarcodeScreen(
+            epochDay = route.epochDay ?: com.example.foodtracker.util.DateUtil.todayEpochDay(),
+            initialMeal = route.mealType?.let { MealType.fromName(it) },
             onBack = { navController.popBackStack() },
             onAddManually = { barcode ->
                 // Back from the form must not re-open the camera.
                 navController.navigate(AddFoodRoute(prefillBarcode = barcode)) {
-                    popUpTo(BarcodeRoute) { inclusive = true }
+                    popUpTo<BarcodeRoute> { inclusive = true }
                 }
             },
         )

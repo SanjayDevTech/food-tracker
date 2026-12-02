@@ -1,5 +1,13 @@
 package com.example.foodtracker.ui.screens.you.sheets
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import com.example.foodtracker.ui.components.atoms.AppSwitch
 import com.example.foodtracker.ui.components.atoms.AppTextField
 import androidx.compose.foundation.clickable
@@ -126,17 +134,7 @@ fun AiAutofillSheet(
 
         Spacer(Modifier.height(Spacing.xxl))
         Section("API key") {
-            AppTextField(
-                value = apiKey,
-                onValueChange = onApiKeyChange,
-                label = { Text("${provider.displayName} API key") },
-                singleLine = true,
-                // Masked, as it has always been. Nothing about moving this
-                // control into a sheet, or about restyling the sheet, is
-                // allowed to put a key on screen in plain text.
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            ApiKeyField(provider, apiKey, onApiKeyChange)
             Spacer(Modifier.height(Spacing.s))
             Text(
                 "Your key stays on this device.",
@@ -157,3 +155,44 @@ fun AiAutofillSheet(
         }
     }
 }
+
+/**
+ * The key, typed into text this field owns.
+ *
+ * It used to show the stored key and write every keystroke straight to
+ * DataStore, so the field only updated when the write came back round; typing
+ * or pasting fast lost characters in between. Now the field keeps its own
+ * text, seeded once from the stored key, and saves it (trimmed) after a pause
+ * in typing and when the sheet closes.
+ */
+@Composable
+private fun ApiKeyField(provider: AiProvider, apiKey: String, onApiKeyChange: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(apiKey) }
+    var edited by rememberSaveable { mutableStateOf(false) }
+    // The stored key can arrive after the first frame; take it until the
+    // user has typed.
+    LaunchedEffect(apiKey) { if (!edited) text = apiKey }
+    val stored by rememberUpdatedState(apiKey)
+    val save by rememberUpdatedState(onApiKeyChange)
+    LaunchedEffect(text) {
+        if (!edited) return@LaunchedEffect
+        delay(KEY_SAVE_DELAY_MS)
+        if (text.trim() != stored) save(text.trim())
+    }
+    DisposableEffect(Unit) {
+        onDispose { if (edited && text.trim() != stored) save(text.trim()) }
+    }
+    AppTextField(
+        value = text,
+        onValueChange = { text = it; edited = true },
+        label = { Text("${provider.displayName} API key") },
+        singleLine = true,
+        // Masked, as it has always been. Nothing about moving this
+        // control into a sheet, or about restyling the sheet, is
+        // allowed to put a key on screen in plain text.
+        visualTransformation = PasswordVisualTransformation(),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+private const val KEY_SAVE_DELAY_MS = 400L
