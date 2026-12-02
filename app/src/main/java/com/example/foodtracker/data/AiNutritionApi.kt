@@ -5,6 +5,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -830,7 +831,9 @@ class AiNutritionApi {
      * isn't wiped with zeros.
      */
     private fun parseResult(reply: String): AiNutrition? =
-        extractObject(reply)?.let { mapNutrition(it) }
+        // A reply of the wrong shape (an array or object where a number
+        // belongs) is a failed lookup, never a crash.
+        extractObject(reply)?.let { runCatching { mapNutrition(it) }.getOrNull() }
 
     /** Models sometimes wrap the object in ``` fences or prose — dig it out. */
     private fun extractObject(reply: String): JsonObject? {
@@ -843,9 +846,9 @@ class AiNutritionApi {
     }
 
     private fun mapNutrition(obj: JsonObject): AiNutrition? {
-        fun num(key: String): Double = obj[key]?.jsonPrimitive?.doubleOrNull ?: 0.0
+        fun num(key: String): Double = (obj[key] as? JsonPrimitive)?.doubleOrNull ?: 0.0
         fun str(key: String): String? =
-            obj[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            (obj[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
         val n = Nutrients(
             calories = num("calories"),
@@ -920,7 +923,7 @@ class AiNutritionApi {
      */
     private fun Nutrients.withOptionalDetail(obj: JsonObject): Nutrients {
         fun num(key: String): Double =
-            (obj[key] as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull
+            (obj[key] as? JsonPrimitive)?.doubleOrNull
                 ?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
 
         // Complete a half-given split rather than discard it. The two

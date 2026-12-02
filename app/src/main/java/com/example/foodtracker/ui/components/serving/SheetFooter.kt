@@ -123,6 +123,7 @@ internal fun SheetFooter(
     onDelete: (() -> Unit)?,
     deleteText: String,
     modifier: Modifier = Modifier,
+    confirmEnabled: Boolean = true,
 ) {
     Column(
         modifier = modifier
@@ -138,7 +139,12 @@ internal fun SheetFooter(
                 if (eatenAt != null) TimeTile(eatenAt, onEatenAtChange)
             }
         }
-        AppButton(text = confirmText, onClick = onConfirm, modifier = Modifier.fillMaxWidth())
+        AppButton(
+            text = confirmText,
+            onClick = onConfirm,
+            enabled = confirmEnabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
         if (onDelete != null) {
             TextButton(
                 onClick = onDelete,

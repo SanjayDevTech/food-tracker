@@ -164,6 +164,9 @@ class LogFoodViewModel(
     private val _customFilter = MutableStateFlow(CustomFilter.Visible)
     private val _mealType = MutableStateFlow(initialMeal)
     private val _selected = MutableStateFlow<FoodEntity?>(null)
+    private val _saving = MutableStateFlow(false)
+    /** A log write is in flight; the confirm button is disabled meanwhile. */
+    val saving: StateFlow<Boolean> = _saving
     private val _variant = MutableStateFlow(ServingVariant.Default)
     private val _servings = MutableStateFlow(1.0)
     /** Oil chosen for the entry being composed. Null = the food's own default. */
@@ -489,7 +492,8 @@ class LogFoodViewModel(
         val food = _selected.value ?: return
         val variant = _variant.value
         val servings = _servings.value
-        if (servings <= 0.0) return
+        if (servings <= 0.0 || _saving.value) return
+        _saving.value = true
         // Only record an oil for foods it actually applies to — a log row for
         // a banana claiming "Palmolein" would be noise in the diary and in any
         // later export.
@@ -497,6 +501,25 @@ class LogFoodViewModel(
         val style = if (food.hasStyleAxis()) state.value.selectedStyle else null
         val oilAmount = if (food.usesOilAmountAxis()) state.value.selectedOilAmount else null
         viewModelScope.launch {
+            try {
+                logIt(food, variant, servings, oil, style, oilAmount)
+                _selected.update { null }
+                onDone()
+            } finally {
+                _saving.value = false
+            }
+        }
+    }
+
+    private suspend fun logIt(
+        food: FoodEntity,
+        variant: ServingVariant,
+        servings: Double,
+        oil: CookingOil?,
+        style: StyleOption?,
+        oilAmount: OilAmount?,
+    ) {
+        run {
             repository.addFoodLog(
                 FoodLogEntity(
                     foodId = food.id,
@@ -512,8 +535,6 @@ class LogFoodViewModel(
                     loggedAtMillis = MealTiming.toMillis(day, eatenAt(_mealType.value), DateUtil.zoneId()),
                 )
             )
-            _selected.update { null }
-            onDone()
         }
     }
 }

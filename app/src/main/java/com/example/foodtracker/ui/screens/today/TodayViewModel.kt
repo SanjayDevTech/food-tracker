@@ -105,8 +105,6 @@ class TodayViewModel(
     private val selectedDay = MutableStateFlow(DateUtil.todayEpochDay())
 
     /** The last swipe-deleted entry, held until the undo snackbar goes away. */
-    private val pendingUndo = java.util.concurrent.atomic.AtomicReference<FoodLogEntity?>(null)
-
     private data class CoreState(
         val profile: UserProfile,
         val logs: List<FoodLogWithFood>,
@@ -208,35 +206,28 @@ class TodayViewModel(
     }
 
     /**
-     * Delete an entry, keeping it in memory so [undoDelete] can put it back.
+     * Delete an entry; the caller keeps it and hands it back to [undoDelete].
      *
      * Swipe-to-delete without undo would be strictly worse than the four trash
      * icons it replaces: the icons at least required a deliberate tap. The
-     * window is deliberately held by the caller's snackbar rather than a timer
-     * here — when the snackbar goes, so does the chance to undo, and those two
-     * should not be able to disagree.
+     * window is held by the caller's snackbar rather than a timer here, and the
+     * entry lives in that snackbar's coroutine, so a second delete can never
+     * make Undo restore the wrong row.
      */
     fun deleteWithUndo(entry: FoodLogEntity) {
-        pendingUndo.set(entry)
         viewModelScope.launch { repository.deleteFoodLog(entry.id) }
     }
 
     /**
-     * Re-insert the last deleted entry.
+     * Re-insert a deleted entry.
      *
      * Re-inserted rather than resurrected: the row is gone, so this writes a
      * new one. `id` is reset to 0 so Room assigns a fresh primary key — passing
      * the old id back would reuse an identifier the rest of the app may still
      * be holding a reference to.
      */
-    fun undoDelete() {
-        val entry = pendingUndo.getAndSet(null) ?: return
+    fun undoDelete(entry: FoodLogEntity) {
         viewModelScope.launch { repository.addFoodLog(entry.copy(id = 0)) }
-    }
-
-    /** Drop the undo buffer — the snackbar has gone, the delete is final. */
-    fun clearUndo() {
-        pendingUndo.set(null)
     }
 
     /**

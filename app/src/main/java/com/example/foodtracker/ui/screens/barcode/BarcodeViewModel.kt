@@ -28,6 +28,8 @@ data class BarcodeUiState(
     val notFound: Boolean = false,
     val error: String? = null,
     val isLoading: Boolean = false,
+    /** The log write is in flight: a second tap must not log twice. */
+    val saving: Boolean = false,
 ) {
     /** True once a scan has produced something to log. */
     val resolved: Boolean get() = product != null || cached != null
@@ -137,14 +139,33 @@ class BarcodeViewModel(private val repository: FoodRepository) : ViewModel() {
         onDone: () -> Unit,
     ) {
         val s = _state.value
+        if (s.saving || !s.resolved) return
+        _state.update { it.copy(saving = true) }
         viewModelScope.launch {
+            try {
+                writeLog(s, meal, grams, servings, servingLabel)
+                onDone()
+            } finally {
+                _state.update { it.copy(saving = false) }
+            }
+        }
+    }
+
+    private suspend fun writeLog(
+        s: BarcodeUiState,
+        meal: MealType,
+        grams: Double,
+        servings: Double,
+        servingLabel: String,
+    ) {
+        run {
             val food = when {
                 s.product != null -> repository.commitBarcodeProduct(
                     product = s.product,
                     basis = s.basis,
                 )
                 s.cached != null -> s.cached
-                else -> return@launch
+                else -> return
             }
             repository.addFoodLog(
                 FoodLogEntity(
@@ -157,7 +178,6 @@ class BarcodeViewModel(private val repository: FoodRepository) : ViewModel() {
                     loggedAtMillis = System.currentTimeMillis(),
                 )
             )
-            onDone()
         }
     }
 }

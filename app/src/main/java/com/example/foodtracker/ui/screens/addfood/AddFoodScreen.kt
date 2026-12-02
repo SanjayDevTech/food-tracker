@@ -229,7 +229,7 @@ fun AddFoodScreen(
                         haptics.confirm()
                         vm.save()
                     },
-                    enabled = state.name.isNotBlank(),
+                    enabled = state.name.isNotBlank() && !state.saving && !state.saved,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(Spacing.gutter),

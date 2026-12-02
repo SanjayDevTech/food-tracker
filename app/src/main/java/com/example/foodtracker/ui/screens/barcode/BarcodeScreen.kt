@@ -231,6 +231,7 @@ fun BarcodeScreen(
             // Dismissing is "wrong packet" far more often than "never mind",
             // so it resets to scanning rather than leaving the screen.
             onDismiss = { vm.retry() },
+            confirmEnabled = !state.saving,
             extraBlock = extraBlock,
         )
     }

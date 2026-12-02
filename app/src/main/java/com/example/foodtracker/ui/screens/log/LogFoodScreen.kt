@@ -160,6 +160,7 @@ fun LogFoodScreen(
     val vm: LogFoodViewModel = appViewModel { LogFoodViewModel(it.repository, initialMeal, epochDay) }
     val eatenAtOverride by vm.eatenAtOverride.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
+    val saving by vm.saving.collectAsStateWithLifecycle()
     val haptics = rememberAppHaptics()
     var pendingDelete by remember { mutableStateOf<FoodEntity?>(null) }
     var pendingHidden by remember { mutableStateOf<FoodEntity?>(null) }
@@ -485,6 +486,7 @@ fun LogFoodScreen(
             onStyleChange = vm::setStyle,
             oilAmount = state.selectedOilAmount,
             onOilAmountChange = vm::setOilAmount,
+            confirmEnabled = !saving,
         )
     }
 

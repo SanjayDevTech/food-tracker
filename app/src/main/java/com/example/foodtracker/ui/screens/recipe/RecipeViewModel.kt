@@ -36,6 +36,8 @@ data class RecipeFormState(
     /** Duplicate only: hide the recipe this was copied from on save. */
     val hideOriginal: Boolean = true,
     val saved: Boolean = false,
+    /** A save is in flight: a second tap must not save twice. */
+    val saving: Boolean = false,
     val error: String? = null,
 ) {
     val cooked: Double? get() = cookedGrams.toDoubleOrNull()?.takeIf { it > 0.0 }
@@ -43,7 +45,7 @@ data class RecipeFormState(
     val perServing: Nutrients get() = RecipeMath.perServing(lines, servings)
     val servingGrams: Double get() = RecipeMath.servingGrams(lines, servings, cooked)
     val rawGrams: Double get() = RecipeMath.rawGrams(lines)
-    val canSave: Boolean get() = !locked && !loading && name.isNotBlank() && lines.isNotEmpty() && servings > 0.0
+    val canSave: Boolean get() = !locked && !loading && !saving && !saved && name.isNotBlank() && lines.isNotEmpty() && servings > 0.0
 }
 
 class RecipeViewModel(
@@ -129,15 +131,20 @@ class RecipeViewModel(
     fun save() {
         val s = _state.value
         if (!s.canSave) return
+        _state.update { it.copy(saving = true) }
         viewModelScope.launch {
-            val id = recipes.save(
-                name = s.name.trim(),
-                lines = s.lines,
-                servings = s.servings,
-                cookedGrams = s.cooked,
-                editId = editId,
-                hideId = if (s.mode == RecipeMode.Duplicate && s.hideOriginal) duplicateOf else null,
-            )
+            val id = try {
+                recipes.save(
+                    name = s.name.trim(),
+                    lines = s.lines,
+                    servings = s.servings,
+                    cookedGrams = s.cooked,
+                    editId = editId,
+                    hideId = if (s.mode == RecipeMode.Duplicate && s.hideOriginal) duplicateOf else null,
+                )
+            } finally {
+                _state.update { it.copy(saving = false) }
+            }
             if (id == null) {
                 // Locked between opening the screen and saving: an entry from
                 // before today appeared (a day rolled over, or a restore ran).

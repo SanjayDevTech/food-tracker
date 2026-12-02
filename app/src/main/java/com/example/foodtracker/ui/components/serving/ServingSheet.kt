@@ -202,6 +202,8 @@ fun ServingSheet(
     onDelete: (() -> Unit)? = null,
     /** Label for the destructive row. Only read when [onDelete] is non-null. */
     deleteText: String = "Remove from diary",
+    /** False while the caller's write is in flight, so a double tap logs once. */
+    confirmEnabled: Boolean = true,
     extraBlock: (@Composable () -> Unit)? = null,
 ) {
     // Custom-grams mode is signalled by the sentinel label. In that mode
@@ -350,6 +352,7 @@ fun ServingSheet(
                 onEatenAtChange = onEatenAtChange,
                 confirmText = confirmText,
                 onConfirm = onConfirm,
+                confirmEnabled = confirmEnabled,
                 onDelete = onDelete,
                 deleteText = deleteText,
             )

@@ -641,9 +641,12 @@ class BackupManager(
         val insertedRecipeIds = mutableMapOf<String, Long>()
 
         for (food in backupCustoms) {
-            val existing = food.clientUuid?.let { foodDao.findByClientUuid(it) }
-                ?: food.barcode?.let { foodDao.findByBarcode(it) }
-                ?: existingCustomByNameBrand(foodDao, food)
+            val existing = findExistingCustom(
+                food,
+                byUuid = { foodDao.findByClientUuid(it) },
+                byBarcode = { foodDao.findByBarcode(it) },
+                allCustoms = { foodDao.getAllCustom() },
+            )
             val localId = if (existing != null) {
                 existing.id // reuse — do NOT overwrite
             } else {
@@ -733,18 +736,6 @@ class BackupManager(
         weightDao.upsertAll(payload.weightLog.map { it.toEntity().copy(id = 0) })
     }
 
-    private suspend fun existingCustomByNameBrand(
-        foodDao: com.example.foodtracker.data.db.FoodDao,
-        food: FoodSnapshot,
-    ): com.example.foodtracker.data.db.FoodEntity? {
-        // Last-resort match for backups that predate clientUuid. Conservative:
-        // only matches when both name and brand line up exactly (case-insensitive).
-        return foodDao.getAllCustom().firstOrNull {
-            it.name.equals(food.name, ignoreCase = true) &&
-                (it.brand ?: "").equals(food.brand ?: "", ignoreCase = true)
-        }
-    }
-
     /**
      * Point a snapshot's food reference at a row on *this* install.
      *
@@ -800,4 +791,26 @@ data class LocalBackup(
     val origin: Origin = Origin.Downloads,
 ) {
     enum class Origin { Downloads, CustomFolder }
+}
+
+/**
+ * The local custom a backup custom lands on, or null to insert it.
+ *
+ * Matched by uuid, then by barcode. Name and brand are a last resort only for
+ * backups from before uuids existed: two customs may share a name (a recipe
+ * and its duplicate do), and merging them would lose one.
+ */
+internal suspend fun findExistingCustom(
+    food: FoodSnapshot,
+    byUuid: suspend (String) -> com.example.foodtracker.data.db.FoodEntity?,
+    byBarcode: suspend (String) -> com.example.foodtracker.data.db.FoodEntity?,
+    allCustoms: suspend () -> List<com.example.foodtracker.data.db.FoodEntity>,
+): com.example.foodtracker.data.db.FoodEntity? {
+    food.clientUuid?.let { uuid -> byUuid(uuid)?.let { return it } }
+    food.barcode?.let { code -> byBarcode(code)?.let { return it } }
+    if (food.clientUuid != null) return null
+    return allCustoms().firstOrNull {
+        it.name.equals(food.name, ignoreCase = true) &&
+            (it.brand ?: "").equals(food.brand ?: "", ignoreCase = true)
+    }
 }

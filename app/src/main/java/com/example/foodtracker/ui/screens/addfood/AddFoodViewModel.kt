@@ -77,6 +77,8 @@ data class AddFoodFormState(
     val essentialAminoAcids: String = "",
     val leucine: String = "",
     val saved: Boolean = false,
+    /** A save is in flight: a second tap must not insert the food twice. */
+    val saving: Boolean = false,
     /** Whether the "Ask AI" affordance is available (global setting is on). */
     val aiEnabled: Boolean = false,
     /** Current stage of the two-pass AI autofill (Idle when not running). */
@@ -185,6 +187,28 @@ class AddFoodViewModel(
             )
         }
         aiJob = viewModelScope.launch {
+            try {
+                runAutofill(name, brand, instructions)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Anything unexpected ends the lookup with a message instead of
+                // taking the screen down with it.
+                android.util.Log.w("AddFoodViewModel", "AI autofill failed", e)
+                _state.update {
+                    it.copy(
+                        aiStep = AiStep.Idle,
+                        aiStartedAt = 0L,
+                        aiError = "Couldn't fetch nutrition. Check your key and connection, then try again.",
+                    )
+                }
+                aiJob = null
+            }
+        }
+    }
+
+    private suspend fun runAutofill(name: String, brand: String, instructions: String) {
+        run {
             val provider = profileStore.aiProvider.first()
             val key = profileStore.aiApiKey.first()
             val aiModel = provider.modelFromId(profileStore.aiModelId.first())
@@ -200,7 +224,7 @@ class AddFoodViewModel(
                         aiError = "Add your ${provider.displayName} API key in Settings first.",
                     )
                 }
-                return@launch
+                return
             }
             _state.update { it.copy(aiVerifies = verifies) }
 
@@ -214,7 +238,7 @@ class AddFoodViewModel(
                             ?: "Couldn't fetch nutrition. Check your key and connection, then try again.",
                     )
                 }
-                return@launch
+                return
             }
             // Prefill immediately, then run the verification pass unless skipped.
             applyResult(first)
@@ -295,7 +319,8 @@ class AddFoodViewModel(
 
     fun save() {
         val s = _state.value
-        if (s.name.isBlank()) return
+        if (s.name.isBlank() || s.saving || s.saved) return
+        _state.update { it.copy(saving = true) }
         val servingGrams = s.servingGrams.toDoubleOrNull()?.takeIf { it > 0 } ?: 100.0
         val servingLabel = s.servingLabel.ifBlank { "1 serving (${servingGrams.toInt()} g)" }
         val entered = Nutrients(
@@ -342,6 +367,17 @@ class AddFoodViewModel(
             NutritionBasis.PerServing -> entered * (100.0 / servingGrams)
         }
         viewModelScope.launch {
+            try {
+                saveFood(s, servingGrams, servingLabel, per100g)
+                _state.update { it.copy(saved = true) }
+            } finally {
+                _state.update { it.copy(saving = false) }
+            }
+        }
+    }
+
+    private suspend fun saveFood(s: AddFoodFormState, servingGrams: Double, servingLabel: String, per100g: Nutrients) {
+        run {
             repository.upsertFood(
                 FoodEntity.fromNutrientsPer100g(
                     name = s.name.trim(),
@@ -361,7 +397,6 @@ class AddFoodViewModel(
                     n = per100g,
                 )
             )
-            _state.update { it.copy(saved = true) }
         }
     }
 }

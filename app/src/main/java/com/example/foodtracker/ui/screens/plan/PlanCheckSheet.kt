@@ -89,6 +89,7 @@ fun PlanCheckSheet(
      * column the eating-window chart and the late-eating flag read.
      */
     var eatenAtOverride by remember(item.id) { mutableStateOf<LocalTime?>(null) }
+    var logged by remember(item.id) { mutableStateOf(false) }
     val today = DateUtil.todayEpochDay()
     val eatenAt = eatenAtOverride ?: MealTiming.defaultFor(
         meal, today, today, LocalTime.now(), MealType.currentForTime(),
@@ -105,6 +106,10 @@ fun PlanCheckSheet(
         eatenAt = eatenAt,
         onEatenAtChange = { eatenAtOverride = it },
         onConfirm = {
+            // The sheet animates away after this, and a second tap in that
+            // window would log the line twice.
+            if (logged) return@ServingSheet
+            logged = true
             val isCustom = variant.isCustomGrams
             onLog(
                 FoodLogEntity(
@@ -133,5 +138,6 @@ fun PlanCheckSheet(
         onStyleChange = { style = it },
         oilAmount = oilAmount,
         onOilAmountChange = { oilAmount = it },
+        confirmEnabled = !logged,
     )
 }

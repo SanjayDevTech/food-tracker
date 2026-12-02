@@ -5,13 +5,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
+import com.example.foodtracker.ui.components.SwipeableSnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -47,7 +45,6 @@ import com.example.foodtracker.ui.screens.today.components.MealsSection
 import com.example.foodtracker.ui.screens.today.components.PlanCard
 import com.example.foodtracker.ui.screens.today.components.TodayHeader
 import com.example.foodtracker.ui.theme.AppText
-import com.example.foodtracker.ui.theme.Radius
 import com.example.foodtracker.ui.theme.Spacing
 import com.example.foodtracker.util.DateUtil
 import kotlinx.coroutines.launch
@@ -126,15 +123,7 @@ fun TodayScreen(
             )
         },
         snackbarHost = {
-            SnackbarHost(snackbars, Modifier.padding(bottom = clearance - Spacing.l)) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    shape = RoundedCornerShape(Radius.md),
-                    containerColor = scheme.inverseSurface,
-                    contentColor = scheme.inverseOnSurface,
-                    actionColor = scheme.tertiary,
-                )
-            }
+            SwipeableSnackbarHost(snackbars, Modifier.padding(bottom = clearance - Spacing.l))
         },
     ) { inner ->
         LazyColumn(
@@ -186,15 +175,17 @@ fun TodayScreen(
                     onEditEntry = { editing = it },
                     onDeleteEntry = { row ->
                         haptics.light()
-                        vm.deleteWithUndo(row.log)
+                        val deleted = row.log
+                        vm.deleteWithUndo(deleted)
+                        // One undo at a time: a new delete makes the last final.
+                        snackbars.currentSnackbarData?.dismiss()
                         scope.launch {
                             val result = snackbars.showSnackbar(
                                 message = "${row.food.name} deleted",
                                 actionLabel = "Undo",
                                 duration = SnackbarDuration.Short,
                             )
-                            if (result == SnackbarResult.ActionPerformed) vm.undoDelete()
-                            else vm.clearUndo()
+                            if (result == SnackbarResult.ActionPerformed) vm.undoDelete(deleted)
                         }
                     },
                     modifier = Modifier.staggerIn(2),
