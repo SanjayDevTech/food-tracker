@@ -1,5 +1,6 @@
 package com.example.foodtracker.ui.screens.log
 
+import com.example.foodtracker.ui.components.rememberPastDayGuard
 import com.example.foodtracker.util.DayClock
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Pencil
@@ -143,7 +144,8 @@ fun LogFoodScreen(
     initialMeal: MealType,
     epochDay: Long,
     onBack: () -> Unit,
-    onScanBarcode: () -> Unit,
+    /** Open the scanner for the day and meal this picker is logging into. */
+    onScanBarcode: (day: Long, meal: MealType) -> Unit,
     onAddCustomFood: () -> Unit,
     onOpenRichFoods: () -> Unit,
     onEditRecipe: (Long) -> Unit = {},
@@ -165,6 +167,7 @@ fun LogFoodScreen(
     val day by vm.dayFlow.collectAsStateWithLifecycle()
     val today by DayClock.today.collectAsStateWithLifecycle()
     LaunchedEffect(epochDay, initialMeal) { vm.retarget(epochDay, initialMeal) }
+    val guard = rememberPastDayGuard()
     val haptics = rememberAppHaptics()
     var pendingDelete by remember { mutableStateOf<FoodEntity?>(null) }
     var pendingHidden by remember { mutableStateOf<FoodEntity?>(null) }
@@ -193,7 +196,7 @@ fun LogFoodScreen(
                 onBack = onBack,
                 actions = {
                     RoundIconButton(Lucide.FlaskConical, "Find foods rich in…", onOpenRichFoods)
-                    RoundIconButton(Lucide.ScanBarcode, "Scan barcode", onScanBarcode)
+                    RoundIconButton(Lucide.ScanBarcode, "Scan barcode", onClick = { onScanBarcode(day, state.mealType) })
                 },
             )
         },
@@ -480,8 +483,11 @@ fun LogFoodScreen(
             onServingsChange = vm::setServings,
             onMealChange = vm::setMealType,
             onConfirm = {
-                haptics.confirm()
-                vm.confirmLog(onDone = onBack)
+                // Logging into a past day changes its record: ask first.
+                guard.run(day) {
+                    haptics.confirm()
+                    vm.confirmLog(onDone = onBack)
+                }
             },
             onDismiss = { vm.select(null) },
             oil = state.selectedOil,

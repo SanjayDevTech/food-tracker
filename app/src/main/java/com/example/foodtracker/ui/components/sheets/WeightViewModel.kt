@@ -12,10 +12,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import com.example.foodtracker.ui.components.loggedAtFor
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
+
+private data class Draft(val kg: Double?, val note: String, val sync: Boolean, val hasLater: Boolean)
 
 /** Below this you are not a person, above it you are not standing on a scale. */
 const val MIN_WEIGHT_KG = 20.0
@@ -49,6 +53,12 @@ data class WeightUiState(
     val note: String = "",
     val profile: UserProfile = UserProfile(),
     val syncToProfile: Boolean = true,
+    /**
+     * A weigh-in exists after the day being logged. The profile then already
+     * holds a newer weight, so a back-filled one must not replace it, and the
+     * switch is hidden.
+     */
+    val hasLater: Boolean = false,
 ) {
     val latest: WeightLogEntity? = entries.maxByOrNull { it.dateEpochDay }
 
@@ -68,6 +78,8 @@ data class WeightUiState(
 class WeightViewModel(
     private val repository: FoodRepository,
     private val profileStore: ProfileStore,
+    /** The day being logged: the day on screen when the sheet opened. */
+    private val day: Long = DateUtil.todayEpochDay(),
 ) : ViewModel() {
 
     /** Null until the user moves the ruler — see [WeightUiState.draftKg]. */
@@ -75,17 +87,19 @@ class WeightViewModel(
     private val _note = MutableStateFlow("")
     private val _sync = MutableStateFlow(true)
 
+    private val hasLater = repository.observeLatestWeight()
+        .map { latest -> latest != null && latest.dateEpochDay > day }
+
     val state: StateFlow<WeightUiState> = combine(
-        // 30 days is all the sheet needs: it wants the most recent weigh-in to
-        // open on, not a history. The history lives in Trends.
-        repository.observeRecentWeights(30),
+        // 30 weigh-ins is all the sheet needs: it wants the most recent one on
+        // or before the day to open on, not a history. The history lives in Trends.
+        repository.observeWeightsUpTo(day, 30),
         profileStore.profile,
-        _draft,
-        _note,
-        _sync,
-    ) { entries, profile, draft, note, sync ->
+        combine(_draft, _note, _sync, hasLater) { d, n, s, l -> Draft(d, n, s, l) },
+    ) { entries, profile, (draft, note, sync, later) ->
         val last = entries.maxByOrNull { it.dateEpochDay }?.weightKg
         WeightUiState(
+            hasLater = later,
             entries = entries,
             draftKg = (draft ?: last ?: profile.weightKg)
                 .coerceIn(MIN_WEIGHT_KG, MAX_WEIGHT_KG),
@@ -116,7 +130,7 @@ class WeightViewModel(
     fun setSyncToProfile(sync: Boolean) = _sync.update { sync }
 
     /**
-     * Writes today's weigh-in and, when the switch is on, the profile with it.
+     * Writes the day's weigh-in and, when the switch is on, the profile with it.
      *
      * The profile write is the reason the switch exists and the reason it
      * defaults on: every calorie and nutrient target in the app is derived from
@@ -127,15 +141,17 @@ class WeightViewModel(
         val kg = _draft.value ?: state.value.draftKg
         if (kg !in MIN_WEIGHT_KG..MAX_WEIGHT_KG) return
         viewModelScope.launch {
+            // Read before the write: once it lands, this day is the latest.
+            val later = hasLater.first()
             repository.upsertWeight(
                 WeightLogEntity(
-                    dateEpochDay = DateUtil.todayEpochDay(),
+                    dateEpochDay = day,
                     weightKg = kg,
                     note = _note.value.ifBlank { null },
-                    loggedAtMillis = System.currentTimeMillis(),
+                    loggedAtMillis = loggedAtFor(day),
                 )
             )
-            if (_sync.value) {
+            if (_sync.value && !later) {
                 val current = profileStore.profile.first()
                 profileStore.save(current.copy(weightKg = kg), markOnboarded = false)
             }

@@ -1,5 +1,6 @@
 package com.example.foodtracker.ui.components.sheets
 
+import com.example.foodtracker.ui.components.rememberPastDayGuard
 import com.example.foodtracker.domain.MealTiming
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,6 +56,8 @@ fun EntryEditSheet(
 ) {
     val food = row.food
     val log = row.log
+    // An entry from before today is a record: changing it asks first.
+    val guard = rememberPastDayGuard()
 
     // Pre-fill from what was actually logged, not from the food's defaults.
     // The stored label is matched back to a known variant so the right pill
@@ -97,7 +100,7 @@ fun EntryEditSheet(
         onVariantChange = { variant = it },
         onServingsChange = { servings = it },
         onMealChange = { meal = it },
-        onConfirm = {
+        onConfirm = { guard.run(log.dateEpochDay) {
             // Custom-grams mode pins servings to 1 and puts the typed gram
             // value in the variant, so one multiplication serves both modes.
             val isCustom = variant.isCustomGrams
@@ -114,7 +117,7 @@ fun EntryEditSheet(
                 )
             )
             onDismiss()
-        },
+        } },
         onDismiss = onDismiss,
         confirmText = "Save changes",
         eatenAt = eatenAt,
@@ -126,6 +129,6 @@ fun EntryEditSheet(
         onStyleChange = { style = it },
         oilAmount = oilAmount,
         onOilAmountChange = { oilAmount = it },
-        onDelete = { onDelete(); onDismiss() },
+        onDelete = { guard.run(log.dateEpochDay) { onDelete(); onDismiss() } },
     )
 }

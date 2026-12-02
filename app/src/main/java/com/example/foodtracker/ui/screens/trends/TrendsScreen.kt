@@ -1,5 +1,6 @@
 package com.example.foodtracker.ui.screens.trends
 
+import com.example.foodtracker.ui.components.rememberPastDayGuard
 import com.example.foodtracker.ui.screens.trends.components.EatingWindowChart
 import com.example.foodtracker.domain.MealTiming
 import com.example.foodtracker.ui.components.PlanChart
@@ -87,6 +88,7 @@ fun TrendsScreen(
     val vm: TrendsViewModel = appViewModel { TrendsViewModel(it.repository, it.profileStore) }
     val state by vm.state.collectAsStateWithLifecycle()
     val haptics = rememberAppHaptics()
+    val guard = rememberPastDayGuard()
 
     // Survives rotation and the bottom bar's save/restore of this destination,
     // so coming back from a sheet does not collapse what you had open.
@@ -312,8 +314,12 @@ fun TrendsScreen(
                                 WeightHistory(
                                     entries = state.weightEntries,
                                     onDelete = { id ->
-                                        haptics.light()
-                                        vm.deleteWeight(id)
+                                        val day = state.weightEntries.firstOrNull { it.id == id }?.dateEpochDay
+                                            ?: DateUtil.todayEpochDay()
+                                        guard.run(day) {
+                                            haptics.light()
+                                            vm.deleteWeight(id)
+                                        }
                                     },
                                 )
                             }

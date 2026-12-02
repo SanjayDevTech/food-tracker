@@ -308,8 +308,9 @@ private fun NavGraphBuilder.graph(
             onOpenWeight = { sheet = TodaySheet.Weight },
         )
         when (sheet) {
-            TodaySheet.Water -> WaterSheet(onDismiss = { sheet = null })
-            TodaySheet.Weight -> WeighInSheet(onDismiss = { sheet = null })
+            // Trends has no day on screen; its sheets log today.
+            TodaySheet.Water -> WaterSheet(com.example.foodtracker.util.DateUtil.todayEpochDay(), onDismiss = { sheet = null })
+            TodaySheet.Weight -> WeighInSheet(com.example.foodtracker.util.DateUtil.todayEpochDay(), onDismiss = { sheet = null })
             null -> Unit
         }
     }
@@ -334,7 +335,7 @@ private fun NavGraphBuilder.graph(
             epochDay = route.epochDay ?: com.example.foodtracker.util.DateUtil.todayEpochDay(),
             initialMeal = MealType.fromName(route.mealType),
             onBack = { navController.popBackStack() },
-            onScanBarcode = { navController.navigate(BarcodeRoute) },
+            onScanBarcode = { day, meal -> navController.navigate(BarcodeRoute(day, meal.name)) },
             onAddCustomFood = { navController.navigate(AddFoodRoute()) },
             onBuildRecipe = { navController.navigate(RecipeRoute()) },
             onOpenRichFoods = { navController.navigate(RichFoodsRoute()) },
@@ -372,13 +373,16 @@ private fun NavGraphBuilder.graph(
             },
         )
     }
-    composable<BarcodeRoute> {
+    composable<BarcodeRoute> { entry ->
+        val route: BarcodeRoute = entry.toRoute()
         BarcodeScreen(
+            epochDay = route.epochDay ?: com.example.foodtracker.util.DateUtil.todayEpochDay(),
+            initialMeal = route.mealType?.let { MealType.fromName(it) },
             onBack = { navController.popBackStack() },
             onAddManually = { barcode ->
                 // Back from the form must not re-open the camera.
                 navController.navigate(AddFoodRoute(prefillBarcode = barcode)) {
-                    popUpTo(BarcodeRoute) { inclusive = true }
+                    popUpTo<BarcodeRoute> { inclusive = true }
                 }
             },
         )

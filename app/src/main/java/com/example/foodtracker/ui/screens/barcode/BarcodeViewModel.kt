@@ -1,5 +1,6 @@
 package com.example.foodtracker.ui.screens.barcode
 
+import com.example.foodtracker.domain.MealTiming
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.foodtracker.data.BarcodeProduct
@@ -64,7 +65,11 @@ fun BarcodeUiState.previewFood(): FoodEntity? = when {
     else -> cached
 }
 
-class BarcodeViewModel(private val repository: FoodRepository) : ViewModel() {
+class BarcodeViewModel(
+    private val repository: FoodRepository,
+    /** The day scans are logged into. */
+    private val day: Long = DateUtil.todayEpochDay(),
+) : ViewModel() {
 
     private val _state = MutableStateFlow(BarcodeUiState())
     val state: StateFlow<BarcodeUiState> = _state.asStateFlow()
@@ -170,12 +175,20 @@ class BarcodeViewModel(private val repository: FoodRepository) : ViewModel() {
             repository.addFoodLog(
                 FoodLogEntity(
                     foodId = food.id,
-                    dateEpochDay = DateUtil.todayEpochDay(),
+                    dateEpochDay = day,
                     mealType = meal.name,
                     servings = servings,
                     grams = grams,
                     servingLabel = servingLabel,
-                    loggedAtMillis = System.currentTimeMillis(),
+                    // The meal's usual time on a past day; now (or the meal's
+                    // time, if earlier) today. The same rule as the picker.
+                    loggedAtMillis = MealTiming.toMillis(
+                        day,
+                        MealTiming.defaultFor(
+                            meal, day, DateUtil.todayEpochDay(), java.time.LocalTime.now(), MealType.currentForTime(),
+                        ),
+                        DateUtil.zoneId(),
+                    ),
                 )
             )
         }

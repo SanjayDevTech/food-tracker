@@ -49,6 +49,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.foodtracker.ui.appViewModel
+import com.example.foodtracker.ui.components.rememberPastDayGuard
 import com.example.foodtracker.ui.components.atoms.AppButton
 import com.example.foodtracker.ui.components.atoms.AppDivider
 import com.example.foodtracker.ui.rememberAppHaptics
@@ -103,8 +104,15 @@ fun signedKgText(deltaKg: Double): String {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WeighInSheet(onDismiss: () -> Unit) {
-    val vm: WeightViewModel = appViewModel { WeightViewModel(it.repository, it.profileStore) }
+fun WeighInSheet(
+    /** The day to log: the day on screen. A past day asks before saving. */
+    epochDay: Long,
+    onDismiss: () -> Unit,
+) {
+    val vm: WeightViewModel = appViewModel(key = "weight-$epochDay") {
+        WeightViewModel(it.repository, it.profileStore, epochDay)
+    }
+    val guard = rememberPastDayGuard()
     val state by vm.state.collectAsStateWithLifecycle()
     // `skipPartiallyExpanded`, as every other sheet in the app does. Without it
     // a sheet taller than half the screen opens at the half-screen anchor and
@@ -137,7 +145,7 @@ fun WeighInSheet(onDismiss: () -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    DateUtil.formatHeader(DateUtil.todayEpochDay()),
+                    DateUtil.formatHeader(epochDay),
                     style = AppText.bodyS,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -173,7 +181,7 @@ fun WeighInSheet(onDismiss: () -> Unit) {
             // number is how it compares with the last one, and that comparison
             // is otherwise two taps away in Trends.
             val last = state.latest
-            if (last != null && last.dateEpochDay != DateUtil.todayEpochDay()) {
+            if (last != null && last.dateEpochDay != epochDay) {
                 Spacer(Modifier.height(Spacing.s))
                 Text(
                     "${signedKgText(state.draftKg - last.weightKg)} since " +
@@ -199,7 +207,9 @@ fun WeighInSheet(onDismiss: () -> Unit) {
 
             Spacer(Modifier.height(Spacing.l))
 
-            Row(
+            // Hidden when a later weigh-in exists: the profile already holds
+            // that newer weight, and a back-filled one must not replace it.
+            if (!state.hasLater) Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -224,11 +234,13 @@ fun WeighInSheet(onDismiss: () -> Unit) {
                 text = "Save weight",
                 enabled = state.canSave,
                 onClick = {
-                    haptics.confirm()
-                    vm.saveEntry {
-                        // Animate the sheet out before the caller drops it, so
-                        // saving looks like a dismissal rather than a disappearance.
-                        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+                    guard.run(epochDay) {
+                        haptics.confirm()
+                        vm.saveEntry {
+                            // Animate the sheet out before the caller drops it, so
+                            // saving looks like a dismissal rather than a disappearance.
+                            scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),

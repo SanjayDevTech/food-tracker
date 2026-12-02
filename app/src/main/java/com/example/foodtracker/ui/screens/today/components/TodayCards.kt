@@ -1,5 +1,10 @@
 package com.example.foodtracker.ui.screens.today.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import com.composables.icons.lucide.Undo2
 import androidx.compose.runtime.collectAsState
 import com.example.foodtracker.util.DayClock
 import com.example.foodtracker.ui.theme.Rich
@@ -114,7 +119,18 @@ fun TodayHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(greeting, style = AppText.bodyS, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // On a past day the greeting line becomes the way back to today:
+            // the header row has no room for another pill beside the date
+            // without squeezing the title, and "Good afternoon" says nothing
+            // about last Tuesday anyway.
+            AnimatedContent(
+                targetState = epochDay != today,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "greeting",
+            ) { past ->
+                if (past) BackToToday(onClick = { onSelectDay(today) })
+                else Text(greeting, style = AppText.bodyS, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(DateUtil.formatHeader(epochDay), style = AppText.headline, color = scheme.onSurface, maxLines = 1)
         }
         PeriodPill(
@@ -210,5 +226,23 @@ fun ClosingQuote(modifier: Modifier = Modifier) {
             )
             Text("for everyday eating", style = AppText.bodyS, color = scheme.onSurfaceVariant)
         }
+    }
+}
+
+/** "↺ Back to today", in the greeting's place on a past day. */
+@Composable
+private fun BackToToday(onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val haptics = com.example.foodtracker.ui.rememberAppHaptics()
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(Radius.pill))
+            .pressable(onClick = { haptics.light(); onClick() })
+            .semantics { role = Role.Button; contentDescription = "Back to today" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Lucide.Undo2, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(Spacing.xs))
+        Text("Back to today", style = AppText.bodyS, color = scheme.primary, maxLines = 1)
     }
 }

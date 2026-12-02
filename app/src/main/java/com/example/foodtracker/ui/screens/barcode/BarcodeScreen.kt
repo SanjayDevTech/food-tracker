@@ -1,5 +1,6 @@
 package com.example.foodtracker.ui.screens.barcode
 
+import com.example.foodtracker.ui.components.rememberPastDayGuard
 import com.example.foodtracker.ui.components.ExclusiveButtonGroup
 import com.example.foodtracker.ui.components.atoms.AppTextField
 import com.composables.icons.lucide.Lucide
@@ -96,10 +97,15 @@ import java.time.LocalTime
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BarcodeScreen(
+    /** The day a scan is logged into: the picker's day. */
+    epochDay: Long,
+    /** The picker's meal; null opens on the clock's. */
+    initialMeal: MealType?,
     onBack: () -> Unit,
     onAddManually: (barcode: String) -> Unit,
 ) {
-    val vm: BarcodeViewModel = appViewModel { BarcodeViewModel(it.repository) }
+    val vm: BarcodeViewModel = appViewModel { BarcodeViewModel(it.repository, epochDay) }
+    val guard = rememberPastDayGuard()
     val state by vm.state.collectAsStateWithLifecycle()
     val haptics = rememberAppHaptics()
     val context = LocalContext.current
@@ -124,11 +130,9 @@ fun BarcodeScreen(
         if (!hasPermission) permLauncher.launch(Manifest.permission.CAMERA)
     }
 
-    // Seeded from the wall clock, like every other meal pre-set in the app —
-    // this screen has no route to inherit one from. Deliberately a local guess
-    // rather than a call into Today's `currentMeal`: a scanner should not
-    // depend on a screen it never navigates to.
-    var meal by rememberSaveable { mutableStateOf(mealFromClock()) }
+    // The meal the picker was adding to, so a scan from Dinner logs to Dinner;
+    // the wall clock only when opened without one.
+    var meal by rememberSaveable { mutableStateOf(initialMeal ?: mealFromClock()) }
     var showManualEntry by rememberSaveable { mutableStateOf(false) }
 
     // The in-memory row the sheet prices. Rebuilt when the basis changes, since
@@ -218,15 +222,17 @@ fun BarcodeScreen(
             onServingsChange = { servings = it },
             onMealChange = { meal = it },
             onConfirm = {
-                haptics.confirm()
-                val isCustom = variant.isCustomGrams
-                vm.logResolved(
-                    meal = meal,
-                    grams = if (isCustom) variant.grams else variant.grams * servings,
-                    servings = if (isCustom) 1.0 else servings,
-                    servingLabel = variant.label,
-                    onDone = onBack,
-                )
+                guard.run(epochDay) {
+                    haptics.confirm()
+                    val isCustom = variant.isCustomGrams
+                    vm.logResolved(
+                        meal = meal,
+                        grams = if (isCustom) variant.grams else variant.grams * servings,
+                        servings = if (isCustom) 1.0 else servings,
+                        servingLabel = variant.label,
+                        onDone = onBack,
+                    )
+                }
             },
             // Dismissing is "wrong packet" far more often than "never mind",
             // so it resets to scanning rather than leaving the screen.

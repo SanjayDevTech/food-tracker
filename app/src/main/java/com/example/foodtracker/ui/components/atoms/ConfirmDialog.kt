@@ -23,6 +23,8 @@ fun ConfirmDialog(
     confirmLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    /** False for a deliberate but non-destructive choice, like editing a past day. */
+    destructive: Boolean = true,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -32,7 +34,7 @@ fun ConfirmDialog(
             Text(body, style = AppText.body, color = MaterialTheme.colorScheme.onSurfaceVariant)
         },
         confirmButton = {
-            AppTextButton(text = confirmLabel, onClick = onConfirm, destructive = true)
+            AppTextButton(text = confirmLabel, onClick = onConfirm, destructive = destructive)
         },
         dismissButton = { AppTextButton(text = "Cancel", onClick = onDismiss) },
     )

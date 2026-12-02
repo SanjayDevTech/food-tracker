@@ -8,7 +8,7 @@ import com.example.foodtracker.data.ProfileStore
 import com.example.foodtracker.data.UserProfile
 import com.example.foodtracker.data.db.WaterLogEntity
 import com.example.foodtracker.domain.GoalCalculator
-import com.example.foodtracker.util.DateUtil
+import com.example.foodtracker.ui.components.loggedAtFor
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -40,13 +40,13 @@ data class WaterUiState(
 class WaterViewModel(
     private val repository: FoodRepository,
     profileStore: ProfileStore,
+    /** The day this sheet reads and writes: the day on screen when it opened. */
+    private val day: Long,
 ) : ViewModel() {
 
-    private val today = DateUtil.todayEpochDay()
-
     val state: StateFlow<WaterUiState> = combine(
-        repository.observeWaterForDay(today),
-        repository.observeWaterTotalForDay(today),
+        repository.observeWaterForDay(day),
+        repository.observeWaterTotalForDay(day),
         profileStore.profile.map { GoalCalculator.goalsFor(it) },
     ) { entries, total, goals ->
         WaterUiState(entries, total, goals)
@@ -56,9 +56,9 @@ class WaterViewModel(
         viewModelScope.launch {
             repository.addWater(
                 WaterLogEntity(
-                    dateEpochDay = today,
+                    dateEpochDay = day,
                     amountMl = ml,
-                    loggedAtMillis = System.currentTimeMillis(),
+                    loggedAtMillis = loggedAtFor(day),
                 )
             )
         }

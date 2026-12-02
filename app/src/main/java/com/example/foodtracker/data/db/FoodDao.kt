@@ -319,6 +319,9 @@ interface WeightLogDao {
     @Query("SELECT * FROM weight_log ORDER BY date_epoch_day DESC LIMIT 1")
     fun observeLatest(): Flow<WeightLogEntity?>
 
+    @Query("SELECT * FROM weight_log WHERE date_epoch_day <= :day ORDER BY date_epoch_day DESC LIMIT :limit")
+    fun observeUpTo(day: Long, limit: Int): Flow<List<WeightLogEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: WeightLogEntity): Long
 

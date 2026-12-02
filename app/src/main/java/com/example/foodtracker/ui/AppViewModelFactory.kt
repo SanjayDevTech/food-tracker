@@ -48,11 +48,13 @@ data class AppContainer(
  */
 @Composable
 inline fun <reified VM : ViewModel> appViewModel(
+    /** Distinguishes instances of one ViewModel class, e.g. one per day. */
+    key: String? = null,
     crossinline create: (AppContainer) -> VM,
 ): VM {
     val container = LocalAppContainer.current
     val factory = viewModelFactory {
         initializer { create(container) }
     }
-    return viewModel(factory = factory)
+    return viewModel(key = key, factory = factory)
 }

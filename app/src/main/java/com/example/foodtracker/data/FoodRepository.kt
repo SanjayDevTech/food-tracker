@@ -507,6 +507,9 @@ class FoodRepository(
     fun observeWeightsForRange(start: Long, end: Long): Flow<List<WeightLogEntity>> =
         weightLogDao.observeForRange(start, end)
     fun observeLatestWeight(): Flow<WeightLogEntity?> = weightLogDao.observeLatest()
+    /** The most recent weigh-ins on or before [day], newest first. */
+    fun observeWeightsUpTo(day: Long, limit: Int): Flow<List<WeightLogEntity>> =
+        weightLogDao.observeUpTo(day, limit)
     suspend fun upsertWeight(entry: WeightLogEntity): Long = weightLogDao.upsert(entry)
     suspend fun deleteWeight(id: Long) = weightLogDao.delete(id)
 }

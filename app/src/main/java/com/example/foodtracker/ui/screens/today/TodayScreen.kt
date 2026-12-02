@@ -1,5 +1,6 @@
 package com.example.foodtracker.ui.screens.today
 
+import com.example.foodtracker.ui.components.rememberPastDayGuard
 import androidx.compose.runtime.collectAsState
 import com.example.foodtracker.util.DayClock
 import androidx.compose.foundation.layout.Arrangement
@@ -102,6 +103,8 @@ fun TodayScreen(
     // route. Consumed on arrival so a configuration change does not reopen it.
     LaunchedEffect(openSheet) {
         if (openSheet != null) {
+            // A widget or reminder tap means today, whatever day was on screen.
+            vm.setDay(DateUtil.todayEpochDay())
             sheet = openSheet
             onSheetConsumed()
         }
@@ -112,6 +115,7 @@ fun TodayScreen(
     val weekStart = weekStartOf(state.epochDay)
     val today by DayClock.today.collectAsState()
     val selectDay: (Long) -> Unit = { haptics.light(); vm.setDay(it) }
+    val guard = rememberPastDayGuard()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -176,18 +180,26 @@ fun TodayScreen(
                     onAdd = { haptics.light(); onAddFoodToMeal(it, state.epochDay) },
                     onEditEntry = { editing = it },
                     onDeleteEntry = { row ->
-                        haptics.light()
-                        val deleted = row.log
-                        vm.deleteWithUndo(deleted)
-                        // One undo at a time: a new delete makes the last final.
-                        snackbars.currentSnackbarData?.dismiss()
-                        scope.launch {
-                            val result = snackbars.showSnackbar(
-                                message = "${row.food.name} deleted",
-                                actionLabel = "Undo",
-                                duration = SnackbarDuration.Short,
-                            )
-                            if (result == SnackbarResult.ActionPerformed) vm.undoDelete(deleted)
+                        // The swiped row springs back on its own; it only goes
+                        // once the delete reaches the database, so Cancel on a
+                        // past day leaves it where it was.
+                        guard.run(row.log.dateEpochDay) {
+                            haptics.light()
+                            val deleted = row.log
+                            vm.deleteWithUndo(deleted)
+                            // One undo at a time: a new delete makes the last final.
+                            snackbars.currentSnackbarData?.dismiss()
+                            scope.launch {
+                                val result = snackbars.showSnackbar(
+                                    message = "${row.food.name} deleted",
+                                    actionLabel = "Undo",
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    // Putting it back changes that day again.
+                                    guard.run(deleted.dateEpochDay) { vm.undoDelete(deleted) }
+                                }
+                            }
                         }
                     },
                     modifier = Modifier.staggerIn(2),
@@ -259,8 +271,9 @@ fun TodayScreen(
     }
 
     when (sheet) {
-        TodaySheet.Water -> WaterSheet(onDismiss = { sheet = null })
-        TodaySheet.Weight -> WeighInSheet(onDismiss = { sheet = null })
+        // The day on screen, like every other write from here.
+        TodaySheet.Water -> WaterSheet(state.epochDay, onDismiss = { sheet = null })
+        TodaySheet.Weight -> WeighInSheet(state.epochDay, onDismiss = { sheet = null })
         null -> Unit
     }
 }

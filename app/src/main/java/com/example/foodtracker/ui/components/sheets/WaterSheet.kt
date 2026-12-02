@@ -35,6 +35,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.foodtracker.ui.appViewModel
+import com.example.foodtracker.ui.components.rememberPastDayGuard
 import com.example.foodtracker.ui.components.atoms.AppButton
 import com.example.foodtracker.ui.components.atoms.AppDivider
 import com.example.foodtracker.ui.components.atoms.AppOutlinedButton
@@ -74,8 +75,15 @@ import java.util.Locale
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun WaterSheet(onDismiss: () -> Unit) {
-    val vm: WaterViewModel = appViewModel { WaterViewModel(it.repository, it.profileStore) }
+fun WaterSheet(
+    /** The day to log into: the day on screen. Past days ask before each change. */
+    epochDay: Long,
+    onDismiss: () -> Unit,
+) {
+    val vm: WaterViewModel = appViewModel(key = "water-$epochDay") {
+        WaterViewModel(it.repository, it.profileStore, epochDay)
+    }
+    val guard = rememberPastDayGuard()
     val state by vm.state.collectAsStateWithLifecycle()
     // `skipPartiallyExpanded`, as every other sheet in the app does. Without it
     // a sheet taller than half the screen opens at the half-screen anchor and
@@ -109,16 +117,20 @@ fun WaterSheet(onDismiss: () -> Unit) {
             // the ones a glass actually comes in; the litre is a different kind
             // of event (a bottle you refill), so it gets the full-width primary
             // slot rather than being a fifth, narrower sibling of the glasses.
-            QuickAddRow(onAdd = {
-                haptics.confirm()
-                vm.addWater(it)
+            QuickAddRow(onAdd = { ml ->
+                guard.run(epochDay) {
+                    haptics.confirm()
+                    vm.addWater(ml)
+                }
             })
             Spacer(Modifier.height(Spacing.s))
             AppButton(
                 text = "+ 1 L bottle",
                 onClick = {
-                    haptics.confirm()
-                    vm.addWater(BOTTLE_ML)
+                    guard.run(epochDay) {
+                        haptics.confirm()
+                        vm.addWater(BOTTLE_ML)
+                    }
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -127,7 +139,7 @@ fun WaterSheet(onDismiss: () -> Unit) {
             AppDivider()
             Spacer(Modifier.height(Spacing.l))
 
-            SectionHeader("Today")
+            SectionHeader(DateUtil.formatHeader(epochDay))
             Spacer(Modifier.height(Spacing.s))
             if (state.entries.isEmpty()) {
                 Text(
@@ -160,8 +172,10 @@ fun WaterSheet(onDismiss: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         IconButton(onClick = {
-                            haptics.light()
-                            vm.removeWater(entry.id)
+                            guard.run(epochDay) {
+                                haptics.light()
+                                vm.removeWater(entry.id)
+                            }
                         }) {
                             Icon(
                                 Lucide.Trash2,
