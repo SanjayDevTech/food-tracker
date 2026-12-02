@@ -1,5 +1,7 @@
 package com.example.foodtracker.ui.screens.trends
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.example.foodtracker.domain.MealTiming
 import com.example.foodtracker.domain.planWeightPath
 import com.example.foodtracker.domain.paceKgPerWeek
@@ -269,6 +271,9 @@ class TrendsViewModel(
                 buildState(range, back, start, end, today, logs, weights, water, profile, firstLogged)
             }
         }
+        // A year of rows is priced and folded per emission; keep it off the
+        // main thread.
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrendsUiState())
 
     private fun buildState(

@@ -164,9 +164,13 @@ fun BarcodeScreen(
                 PermissionPrompt(onGrant = { permLauncher.launch(Manifest.permission.CAMERA) })
             } else {
                 // Kept mounted through the lookup so the preview never freezes
-                // mid-scan; `onBarcode` ignores detections once a lookup is in
-                // flight, so leaving it running costs nothing but photons.
-                BarcodeScannerView(onBarcode = vm::onBarcode, modifier = Modifier.fillMaxSize())
+                // mid-scan, but it only analyses frames while scanning: a
+                // decode per frame behind an open sheet was steady CPU drain.
+                BarcodeScannerView(
+                    onBarcode = { vm.onBarcode(it) },
+                    active = state.scanning,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 ScannerOverlay()
             }
 

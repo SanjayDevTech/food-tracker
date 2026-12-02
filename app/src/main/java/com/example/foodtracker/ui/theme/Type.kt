@@ -4,8 +4,10 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.googlefonts.Font
-import androidx.compose.ui.text.googlefonts.GoogleFont
+import androidx.annotation.FontRes
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.unit.sp
 import com.example.foodtracker.R
 
@@ -30,29 +32,30 @@ import com.example.foodtracker.R
  * | Chips, tabs, pills | `label` |
  * | Label above a figure or field | `eyebrow` |
  *
- * Both are Google *downloadable* fonts — fetched once by Play Services and
- * shared across apps, so they cost the APK nothing. Until the download lands
- * (or on a device without Play Services) the system font stands in.
+ * Both are bundled as variable fonts, trimmed to the weights and characters
+ * the app uses (Latin, Latin-1, Latin Extended-A, punctuation, arrows, ₹).
+ * Bundled rather than downloaded
+ * from Play Services: the download landed after the first frames, so every
+ * cold start drew the system font and then swapped, and a phone without Play
+ * Services never got them at all. Licences are in assets/licenses.
  *
  * Every numeric style carries `tnum` so digits don't jitter while a value
  * animates.
  */
 
-private val provider = GoogleFont.Provider(
-    providerAuthority = "com.google.android.gms.fonts",
-    providerPackage = "com.google.android.gms",
-    certificates = R.array.com_google_android_gms_fonts_certs,
-)
-
-private fun family(name: String, vararg weights: FontWeight) = FontFamily(
-    weights.map { Font(googleFont = GoogleFont(name), fontProvider = provider, weight = it) }
+/** One variable font file, instanced at each weight the scale uses. */
+@OptIn(ExperimentalTextApi::class)
+private fun family(@FontRes res: Int, vararg weights: FontWeight) = FontFamily(
+    weights.map {
+        Font(res, weight = it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
+    }
 )
 
 val DisplayFont = family(
-    "Manrope", FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold,
+    R.font.manrope_variable, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold,
 )
 val TextFont = family(
-    "Inter", FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold,
+    R.font.inter_variable, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold,
 )
 
 private const val TNUM = "tnum"
