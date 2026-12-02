@@ -36,8 +36,11 @@ import java.util.Locale
  *    a snapshot to a charting app, a cloud-sync drop folder, etc.
  *
  *  - **In-app backup** — automatic write to `Downloads/FoodTracker/`
- *    via MediaStore. Discoverable by every file manager, survives uninstall
- *    (Downloads is user storage), restorable from the in-app list.
+ *    via MediaStore. Discoverable by every file manager and survives
+ *    uninstall (Downloads is user storage). Listed in-app only while this
+ *    install owns them: after a reinstall MediaStore hides files the old
+ *    install wrote, and the user re-grants access by picking the folder
+ *    (Data & backup offers that when the list is empty).
  */
 private const val BACKUP_PREFIX = "foodtracker-backup-"
 

@@ -43,6 +43,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,11 +131,14 @@ fun DataBackupScreen(onBack: () -> Unit) {
     // null selection = the custom row. Kept as "which preset" plus "are we on
     // custom" rather than one sealed value, so switching to Custom and back
     // does not forget the dates already picked.
-    var analysisPreset by remember { mutableStateOf(AnalysisRange.Week) }
-    var analysisCustom by remember { mutableStateOf(false) }
-    var customStart by remember { mutableStateOf<Long?>(null) }
-    var customEnd by remember { mutableStateOf<Long?>(null) }
-    var pickingDates by remember { mutableStateOf(false) }
+    // Saveable: the activity is recreated on rotation, and an export picked
+    // as "custom, 1–15 Nov" must not quietly become "last week" behind the
+    // file picker it is waiting on.
+    var analysisPreset by rememberSaveable { mutableStateOf(AnalysisRange.Week) }
+    var analysisCustom by rememberSaveable { mutableStateOf(false) }
+    var customStart by rememberSaveable { mutableStateOf<Long?>(null) }
+    var customEnd by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pickingDates by rememberSaveable { mutableStateOf(false) }
 
     val analysisWindow: AnalysisWindow? = remember(analysisPreset, analysisCustom, customStart, customEnd) {
         if (!analysisCustom) {
@@ -340,6 +344,26 @@ fun DataBackupScreen(onBack: () -> Unit) {
                         enabled = !state.busy,
                         modifier = Modifier.fillMaxWidth(),
                     )
+
+                    if (state.backups.isEmpty() && state.folderLabel == null) {
+                        // After a reinstall Android stops listing the Downloads
+                        // files the old install wrote, so its backups vanish
+                        // from here although they are still on the phone.
+                        // Picking the folder grants access to them again.
+                        Spacer(Modifier.height(Spacing.l))
+                        Text(
+                            "Backups from before a reinstall?",
+                            style = AppText.bodyS,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        AppTextButton(
+                            text = "Choose the FoodTracker folder",
+                            onClick = {
+                                haptics.light()
+                                folderLauncher.launch(DOWNLOADS_BACKUP_FOLDER)
+                            },
+                        )
+                    }
 
                     if (state.backups.isNotEmpty()) {
                         // A ruled list and nothing else: the count is already
@@ -689,3 +713,9 @@ private fun DangerRow(
         }
     }
 }
+
+/** Where automatic backups land by default, as a starting point for the folder picker. */
+private val DOWNLOADS_BACKUP_FOLDER: android.net.Uri = android.provider.DocumentsContract.buildDocumentUri(
+    "com.android.externalstorage.documents",
+    "primary:Download/FoodTracker",
+)

@@ -74,8 +74,28 @@ class BarcodeViewModel(
     private val _state = MutableStateFlow(BarcodeUiState())
     val state: StateFlow<BarcodeUiState> = _state.asStateFlow()
 
-    fun onBarcode(barcode: String) {
+    /**
+     * The code just dismissed, ignored while it stays in front of the camera.
+     * Dismissing a result with the packet still in frame used to read it
+     * again at once and reopen the sheet you had just closed.
+     */
+    private var suppressCode: String? = null
+    private var suppressSeenAtNanos = 0L
+
+    /**
+     * A code read by the camera, or typed in ([manual]). A typed code is
+     * always looked up; a camera read of the code just dismissed is ignored
+     * until the camera has gone [SUPPRESS_NANOS] without seeing it.
+     */
+    fun onBarcode(barcode: String, manual: Boolean = false) {
         if (!_state.value.scanning) return
+        if (!manual && barcode == suppressCode) {
+            val now = System.nanoTime()
+            val stillInFrame = now - suppressSeenAtNanos < SUPPRESS_NANOS
+            suppressSeenAtNanos = now
+            if (stillInFrame) return
+        }
+        suppressCode = null
         _state.update {
             it.copy(
                 scanning = false,
@@ -118,8 +138,22 @@ class BarcodeViewModel(
         _state.update { it.copy(basis = basis) }
     }
 
+    /** Back to scanning, ignoring the code just dismissed while it stays in view. */
     fun retry() {
+        suppressCode = _state.value.lastBarcode
+        suppressSeenAtNanos = System.nanoTime()
         _state.update { BarcodeUiState() }
+    }
+
+    /** Look the same code up again: the Retry after a failed lookup. */
+    fun retryLookup() {
+        val code = _state.value.lastBarcode ?: return retry()
+        _state.update { BarcodeUiState() }
+        onBarcode(code, manual = true)
+    }
+
+    private companion object {
+        const val SUPPRESS_NANOS = 1_500_000_000L
     }
 
     /**

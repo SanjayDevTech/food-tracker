@@ -247,7 +247,7 @@ fun BarcodeScreen(
             barcode = state.lastBarcode,
             message = state.error,
             onDismiss = vm::retry,
-            onRetry = vm::retry,
+            onRetry = vm::retryLookup,
             onAddManually = { state.lastBarcode?.let(onAddManually) },
         )
     }
@@ -257,7 +257,7 @@ fun BarcodeScreen(
             onDismiss = { showManualEntry = false },
             onSubmit = { code ->
                 showManualEntry = false
-                vm.onBarcode(code)
+                vm.onBarcode(code, manual = true)
             },
         )
     }
