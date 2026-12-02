@@ -103,7 +103,6 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons.extended)
     // Downloadable Google Fonts (Manrope, Inter) — fetched by Play Services, zero APK cost.
     // Lucide line icons. R8 strips every icon the app does not reference.
     implementation(libs.lucide.icons)

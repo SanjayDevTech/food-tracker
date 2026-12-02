@@ -1,5 +1,6 @@
 package com.example.foodtracker.ui.screens.log
 
+import com.example.foodtracker.ui.components.atoms.StarFilled
 import com.example.foodtracker.ui.components.rememberPastDayGuard
 import com.example.foodtracker.util.DayClock
 import com.composables.icons.lucide.Lock
@@ -32,7 +33,6 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ScanBarcode
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.Star
-import androidx.compose.material.icons.rounded.Star
 import com.example.foodtracker.ui.theme.MacroCarbs
 import com.composables.icons.lucide.X
 import com.example.foodtracker.ui.components.ExclusiveButtonGroup
@@ -55,11 +55,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -383,9 +378,10 @@ fun LogFoodScreen(
                                     }) {
                                         if (food.isFavourite) {
                                             Icon(
-                                                Icons.Rounded.Star,
+                                                StarFilled,
                                                 contentDescription = "Unfavourite",
                                                 tint = MacroCarbs,
+                                                modifier = Modifier.size(20.dp),
                                             )
                                         } else {
                                             Icon(
