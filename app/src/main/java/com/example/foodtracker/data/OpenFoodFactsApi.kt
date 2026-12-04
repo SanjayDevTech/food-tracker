@@ -113,10 +113,11 @@ class OpenFoodFactsApi {
             val status = root["status"]?.jsonPrimitive?.contentOrNull
             if (status != "1") return@withContext null
             val product = root["product"]?.jsonObject ?: return@withContext null
+            val brand = product.str("brands")
             val name = product.str("product_name")
                 ?: product.str("generic_name")
+                ?: offFallbackName(brand, product.str("quantity"))
                 ?: return@withContext null
-            val brand = product.str("brands")
             val nutriments = product["nutriments"]?.jsonObject ?: JsonObject(emptyMap())
 
             val per100g = nutrientsFromOff(nutriments, suffix = "_100g").takeIfNonEmpty()
@@ -282,4 +283,27 @@ class OpenFoodFactsApi {
         val prim = el as? kotlinx.serialization.json.JsonPrimitive ?: return null
         return prim.doubleOrNull ?: prim.contentOrNull?.toDoubleOrNull()
     }
+}
+
+/**
+ * A usable name for an Open Food Facts entry that has no `product_name` or
+ * `generic_name`.
+ *
+ * Partly-filled entries are the norm in thinly-covered markets: a contributor
+ * scans a packet, the brand and the nutrition table are read off the label by
+ * OCR, and nobody ever types the product's name. Discarding those was throwing
+ * away a complete set of nutriments over a missing title — and on an Indian
+ * barcode a miss here usually means a miss everywhere, because the other
+ * sources do not carry the product at all.
+ *
+ * "Amul 500 g" is a poor name. It is also one the user is about to see on a
+ * form, with the packet in their hand, and can fix in a second — which is
+ * strictly better than "not found".
+ *
+ * Null when there is nothing to build from, so the caller still rejects the
+ * entry rather than naming a food after nothing.
+ */
+internal fun offFallbackName(brand: String?, quantity: String?): String? {
+    val parts = listOfNotNull(brand?.trim(), quantity?.trim()).filter { it.isNotBlank() }
+    return parts.joinToString(" ").takeIf { it.isNotBlank() }
 }

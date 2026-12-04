@@ -275,14 +275,46 @@ class FoodRepository(
             isCustom = true,
             isFavourite = existing?.isFavourite ?: false,
         )
+        return writeKeepingIdentity(row, existing)
+    }
+
+    /**
+     * Save a hand-built food, folding it onto the row with the same barcode if
+     * there is one.
+     *
+     * **Why this exists.** `food_log` rows point at a food by id, the barcode
+     * index is not unique, and [FoodEntity.fromNutrientsPer100g] mints a fresh
+     * `clientUuid` every time it is called — so a plain upsert of a scanned
+     * product always *inserts*. That was harmless while the only way a barcode
+     * reached this path was the not-found fallback. It is not harmless now
+     * that every scan lands on the Add Food form: scanning the same packet in
+     * two different weeks would leave two rows with the same barcode, one
+     * holding each half of its history, and the picker showing the product
+     * twice.
+     *
+     * A food with no barcode is a plain insert, as before: two hand-typed
+     * foods with the same name are two foods, and only the user can say
+     * otherwise.
+     */
+    suspend fun saveCustomFood(food: FoodEntity): FoodEntity {
+        val existing = food.barcode?.takeIf { it.isNotBlank() }?.let { foodDao.findByBarcode(it) }
+        return writeKeepingIdentity(food, existing)
+    }
+
+    /**
+     * Insert [row], or update [existing] in place with [row]'s values.
+     *
+     * The identity is the existing row's, not the new one's: backups, recipes
+     * and every logged entry point at that uuid, and `@Upsert` returns -1 on
+     * its update path, so the id has to come from [existing] and never from
+     * the write. The user's own choices about the row — whether it is hidden,
+     * whether it is a favourite — are theirs and survive the refresh.
+     */
+    private suspend fun writeKeepingIdentity(row: FoodEntity, existing: FoodEntity?): FoodEntity {
         if (existing == null) {
             val id = foodDao.upsert(row)
             return row.copy(id = id)
         }
-        // Re-scan of a saved product: refresh its values in place. Keep the
-        // row's identity (backups and recipes point at its uuid) and the
-        // user's hidden/favourite choices. @Upsert returns -1 on its update
-        // path, so the id must come from the existing row, never from it.
         val updated = row.copy(
             id = existing.id,
             clientUuid = existing.clientUuid,

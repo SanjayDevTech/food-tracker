@@ -10,6 +10,7 @@ import com.example.foodtracker.FoodTrackerApp
 import com.example.foodtracker.data.FoodRepository
 import com.example.foodtracker.data.ProfileStore
 import com.example.foodtracker.data.RecipeRepository
+import com.example.foodtracker.data.ScanHandoff
 import com.example.foodtracker.data.backup.BackupManager
 import com.example.foodtracker.data.backup.BackupScheduler
 import com.example.foodtracker.reminder.ReminderScheduler
@@ -27,6 +28,7 @@ data class AppContainer(
     val reminderScheduler: ReminderScheduler,
     val backupManager: BackupManager,
     val backupScheduler: BackupScheduler,
+    val scanHandoff: ScanHandoff,
 ) {
     companion object {
         fun from(app: FoodTrackerApp) = AppContainer(
@@ -37,6 +39,7 @@ data class AppContainer(
             reminderScheduler = app.reminderScheduler,
             backupManager = app.backupManager,
             backupScheduler = app.backupScheduler,
+            scanHandoff = app.scanHandoff,
         )
     }
 }

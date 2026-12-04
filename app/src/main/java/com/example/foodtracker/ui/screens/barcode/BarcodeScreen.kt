@@ -55,6 +55,7 @@ import com.example.foodtracker.data.BarcodeSource
 import com.example.foodtracker.data.MealType
 import com.example.foodtracker.data.NutritionBasis
 import com.example.foodtracker.data.ServingVariant
+import com.example.foodtracker.ui.LocalAppContainer
 import com.example.foodtracker.ui.appViewModel
 import com.example.foodtracker.ui.components.EmptyState
 import com.example.foodtracker.ui.components.atoms.AppButton
@@ -97,23 +98,28 @@ import java.time.LocalTime
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BarcodeScreen(
-    /** The day a scan is logged into: the picker's day. */
-    epochDay: Long,
-    /** The picker's meal; null opens on the clock's. */
-    initialMeal: MealType?,
     onBack: () -> Unit,
+    /** A packet was identified: hand it to the form. */
+    onResolved: (barcode: String) -> Unit,
+    /** Nothing matched the code: open the form on the barcode alone. */
     onAddManually: (barcode: String) -> Unit,
 ) {
-    val vm: BarcodeViewModel = appViewModel { BarcodeViewModel(it.repository, epochDay) }
-    val guard = rememberPastDayGuard()
+    val vm: BarcodeViewModel = appViewModel { BarcodeViewModel(it.repository) }
+    val handoff = LocalAppContainer.current.scanHandoff
     val state by vm.state.collectAsStateWithLifecycle()
     val haptics = rememberAppHaptics()
     val context = LocalContext.current
 
-    // A single quiet tick the moment a scan resolves — confirms the lookup
-    // landed without the user having to read the screen.
+    // A resolved scan leaves immediately for the Add Food form: a packet's
+    // figures are contributor-entered and usually macros-only, and this is the
+    // one screen where they can be read and corrected before they become a
+    // food. The product travels out of band because it is not navigation
+    // state — see ScanHandoff.
     LaunchedEffect(state.resolved) {
-        if (state.resolved) haptics.light()
+        if (!state.resolved) return@LaunchedEffect
+        haptics.light()
+        handoff.put(vm.resolvedScan() ?: return@LaunchedEffect)
+        onResolved(state.lastBarcode.orEmpty())
     }
 
     var hasPermission by remember {
@@ -130,27 +136,7 @@ fun BarcodeScreen(
         if (!hasPermission) permLauncher.launch(Manifest.permission.CAMERA)
     }
 
-    // The meal the picker was adding to, so a scan from Dinner logs to Dinner;
-    // the wall clock only when opened without one.
-    var meal by rememberSaveable { mutableStateOf(initialMeal ?: mealFromClock()) }
     var showManualEntry by rememberSaveable { mutableStateOf(false) }
-
-    // The in-memory row the sheet prices. Rebuilt when the basis changes, since
-    // that is what the basis means; remembered so it keeps one identity.
-    val previewFood = remember(state.product, state.cached, state.basis) { state.previewFood() }
-    // Keyed on the pack's own serving rather than on the barcode: the barcode
-    // is set the instant a code is read, which is *before* the lookup returns,
-    // so keying on it would seed the amount from a null product and then never
-    // re-seed. Neither key moves when the basis changes, which is right — the
-    // basis reprices the food, it does not change how much of it you ate.
-    var variant by remember(previewFood?.servingLabel, previewFood?.servingGrams) {
-        mutableStateOf(
-            previewFood?.variantsOrDefault()?.firstOrNull() ?: ServingVariant.Default
-        )
-    }
-    var servings by remember(previewFood?.servingLabel, previewFood?.servingGrams) {
-        mutableStateOf(1.0)
-    }
 
     Scaffold(
         topBar = { AppTopBar(title = "Scan barcode", onBack = onBack) },
@@ -201,51 +187,6 @@ fun BarcodeScreen(
         }
     }
 
-    if (previewFood != null) {
-        // Pulled out of the call so the lambdas get an explicit @Composable
-        // type; inferring one through two nullable `let`s is a coin toss.
-        val product = state.product
-        val cached = state.cached
-        val basis = state.basis
-        val source = state.resolvedSource
-        val extraBlock: (@Composable () -> Unit)? = when {
-            product != null -> {
-                { BasisBlock(product, basis, vm::setBasis, source) }
-            }
-            cached != null -> {
-                { StaleCacheNote(source) }
-            }
-            else -> null
-        }
-        ServingSheet(
-            food = previewFood,
-            meal = meal,
-            variant = variant,
-            servings = servings,
-            onVariantChange = { variant = it },
-            onServingsChange = { servings = it },
-            onMealChange = { meal = it },
-            onConfirm = {
-                guard.run(epochDay) {
-                    haptics.confirm()
-                    val isCustom = variant.isCustomGrams
-                    vm.logResolved(
-                        meal = meal,
-                        grams = if (isCustom) variant.grams else variant.grams * servings,
-                        servings = if (isCustom) 1.0 else servings,
-                        servingLabel = variant.label,
-                        onDone = onBack,
-                    )
-                }
-            },
-            // Dismissing is "wrong packet" far more often than "never mind",
-            // so it resets to scanning rather than leaving the screen.
-            onDismiss = { vm.retry() },
-            confirmEnabled = !state.saving,
-            extraBlock = extraBlock,
-        )
-    }
-
     if (state.notFound || state.error != null) {
         NotFoundSheet(
             barcode = state.lastBarcode,
@@ -267,20 +208,6 @@ fun BarcodeScreen(
     }
 }
 
-/** The meal a scan at this hour most likely belongs to. */
-private fun mealFromClock(): MealType = when (LocalTime.now().hour) {
-    in 0..10 -> MealType.Breakfast
-    in 11..14 -> MealType.Lunch
-    in 15..18 -> MealType.Snack
-    else -> MealType.Dinner
-}
-
-/**
- * The viewfinder. The two black scrims are deliberate: they are what makes the
- * frame readable against an arbitrary kitchen counter, and they are the one
- * place in the app where a hardcoded colour is right — they sit over camera
- * output, not over a themed surface.
- */
 @Composable
 private fun ScannerOverlay() {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -352,125 +279,6 @@ private fun LookupBar(barcode: String?) {
     }
 }
 
-/**
- * *Match the package* — the one axis the serving sheet cannot derive.
- *
- * Only the bases this source actually published are offered. A disabled
- * segment was never the clearer answer: the note underneath already explains
- * why one is missing, and a product with neither side is rejected before it
- * reaches this screen.
- *
- * This block renders *inside* the serving sheet, above *How much*, so it is
- * framed exactly like the sheet's own sections — eyebrow, hairline, content —
- * and the choice is made with the sheet's own chips rather than with a
- * segmented control borrowed from the settings screens. One sheet, one idiom:
- * a scanned packet's "which side of the label do I trust" should not look like
- * a different class of question from "which serving did you eat".
- */
-@Composable
-private fun BasisBlock(
-    product: BarcodeProduct,
-    basis: NutritionBasis,
-    onBasisChange: (NutritionBasis) -> Unit,
-    source: BarcodeSource?,
-) {
-    val per100g = product.perHundredG
-    val perServing = product.perServing
-    Section(
-        "Match the package",
-        // The section's summary figure, per rule 1 — which source these two
-        // sides came from is the fact that decides how much to trust them, so
-        // it belongs on the head's baseline rather than three lines below the
-        // control it qualifies.
-        trailing = {
-            if (source != null) {
-                Text(
-                    source.display,
-                    style = AppText.bodyS,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-    ) {
-        Text(
-            "If the pack prints nutrients per serving, pick that side — the published data and the label often disagree.",
-            style = AppText.bodyS,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(Spacing.m))
-        val available = NutritionBasis.entries.filter {
-            when (it) {
-                NutritionBasis.Per100g -> per100g != null
-                NutritionBasis.PerServing -> perServing != null
-            }
-        }
-        // A two-way switch, so the segmented control every other two-way choice uses.
-        ExclusiveButtonGroup(
-            options = available,
-            selected = basis,
-            onSelect = onBasisChange,
-            label = { option ->
-                when (option) {
-                    NutritionBasis.Per100g -> "Per 100 g"
-                    NutritionBasis.PerServing -> "Per ${product.servingGrams.toInt()} g"
-                }
-            },
-        )
-        val note = basisNote(product)
-        if (note != null) {
-            Spacer(Modifier.height(Spacing.s))
-            Text(
-                note.text,
-                style = AppText.bodyS,
-                color = if (note.warning) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
-    }
-}
-
-private data class BasisNote(val text: String, val warning: Boolean)
-
-/**
- * The caveat this product earns, if any — kept as a function so the branch is
- * readable rather than three nested `if`s inside a layout.
- */
-private fun basisNote(product: BarcodeProduct): BasisNote? {
-    val per100g = product.perHundredG
-    val perServing = product.perServing
-    if (per100g == null && perServing != null) {
-        return BasisNote(
-            "Only per-serving values were published — we'll scale to 100 g for storage.",
-            warning = false,
-        )
-    }
-    if (per100g != null && perServing != null && product.servingGrams > 0 &&
-        per100g.calories > 0 && perServing.calories > 0
-    ) {
-        val ratio = (perServing.calories * 100.0 / product.servingGrams) / per100g.calories
-        if (ratio !in 0.90..1.10) {
-            return BasisNote(
-                "These two sides disagree on this product. Trust the printed pack and pick the one whose calorie number matches it.",
-                warning = true,
-            )
-        }
-    }
-    return null
-}
-
-/** Cached hits are already per-100 g, so there is no basis to pick — only a warning to give. */
-@Composable
-private fun StaleCacheNote(source: BarcodeSource?) {
-    Text(
-        "Offline — showing the last values we saw for this barcode${source?.let { " (${it.display})" } ?: ""}. They may be out of date.",
-        style = AppText.bodyS,
-        color = MaterialTheme.colorScheme.error,
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotFoundSheet(
@@ -496,12 +304,15 @@ private fun NotFoundSheet(
         ) {
             EmptyState(
                 icon = Lucide.SearchX,
-                title = "Product not found",
-                message = message
-                    ?: "OpenFoodFacts and USDA both came back empty for ${barcode ?: "this code"}.",
+                title = if (message == null && barcode.isIndianBarcode()) {
+                    "Not in the databases"
+                } else {
+                    "Product not found"
+                },
+                message = message ?: notFoundMessage(barcode),
             )
             AppButton(
-                text = "Add manually with this barcode",
+                text = if (barcode.isIndianBarcode()) "Name it yourself" else "Add manually with this barcode",
                 onClick = onAddManually,
                 enabled = barcode != null,
                 modifier = Modifier.fillMaxWidth(),
@@ -572,3 +383,32 @@ private fun PermissionPrompt(onGrant: () -> Unit) {
         )
     }
 }
+
+/**
+ * True for a GS1 India prefix.
+ *
+ * `890` is the block GS1 assigns to India, so it is on the barcode of nearly
+ * every packet bought there. It is a property of where the *number* was
+ * issued, not of where the user is, which is exactly what makes it useful
+ * here: the two sources this app queries are a European crowd-sourced database
+ * and a US government one, and neither has much to say about a `890` code.
+ *
+ * It does not change what is attempted — both sources are still asked, and
+ * sometimes they answer. It changes what a miss is *called*, because
+ * "Product not found" reads as a failure the user should retry, and for these
+ * codes it is usually a permanent gap in a database on the other side of the
+ * world. Naming the packet and letting AI fill it in is the route that works,
+ * so the sheet leads with it instead of burying it under a retry.
+ */
+internal fun String?.isIndianBarcode(): Boolean =
+    this != null && length >= 3 && startsWith("890")
+
+/** What a miss means, said differently for a code our sources were never likely to hold. */
+internal fun notFoundMessage(barcode: String?): String =
+    if (barcode.isIndianBarcode()) {
+        "Indian packaged foods are thin in OpenFoodFacts and USDA, so this is a gap in " +
+            "their data rather than a bad scan. Name the packet and AI can fill in the " +
+            "nutrition from there."
+    } else {
+        "OpenFoodFacts and USDA both came back empty for ${barcode ?: "this code"}."
+    }

@@ -67,6 +67,9 @@ class FoodTrackerApp : Application() {
     val backupManager: BackupManager by lazy { BackupManager(this, database, profileStore) }
     val backupScheduler: BackupScheduler by lazy { BackupScheduler(this) }
 
+    /** Hands a resolved scan to the Add Food form. See [ScanHandoff]. */
+    val scanHandoff: com.example.foodtracker.data.ScanHandoff by lazy { com.example.foodtracker.data.ScanHandoff() }
+
     /** Guards [initializeForUi] so repeated Activity launches don't re-run it. */
     private val uiInitStarted = AtomicBoolean(false)
 

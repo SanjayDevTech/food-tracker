@@ -335,7 +335,7 @@ private fun NavGraphBuilder.graph(
             epochDay = route.epochDay ?: com.example.foodtracker.util.DateUtil.todayEpochDay(),
             initialMeal = MealType.fromName(route.mealType),
             onBack = { navController.popBackStack() },
-            onScanBarcode = { day, meal -> navController.navigate(BarcodeRoute(day, meal.name)) },
+            onScanBarcode = { _, _ -> navController.navigate(BarcodeRoute) },
             onAddCustomFood = { navController.navigate(AddFoodRoute()) },
             onBuildRecipe = { navController.navigate(RecipeRoute()) },
             onOpenRichFoods = { navController.navigate(RichFoodsRoute()) },
@@ -347,6 +347,7 @@ private fun NavGraphBuilder.graph(
         val route: AddFoodRoute = entry.toRoute()
         AddFoodScreen(
             prefillBarcode = route.prefillBarcode,
+            fromScan = route.fromScan,
             onBack = { navController.popBackStack() },
             onBuildFromIngredients = { navController.navigate(RecipeRoute()) },
         )
@@ -373,15 +374,20 @@ private fun NavGraphBuilder.graph(
             },
         )
     }
-    composable<BarcodeRoute> { entry ->
-        val route: BarcodeRoute = entry.toRoute()
+    composable<BarcodeRoute> {
         BarcodeScreen(
-            epochDay = route.epochDay ?: com.example.foodtracker.util.DateUtil.todayEpochDay(),
-            initialMeal = route.mealType?.let { MealType.fromName(it) },
             onBack = { navController.popBackStack() },
+            // Both exits land on the same form, and both replace the scanner
+            // rather than stacking on it: back from the form belongs in the
+            // picker the user started from, not in a live camera pointed at a
+            // packet they have already dealt with.
+            onResolved = { barcode ->
+                navController.navigate(AddFoodRoute(prefillBarcode = barcode, fromScan = true)) {
+                    popUpTo<BarcodeRoute> { inclusive = true }
+                }
+            },
             onAddManually = { barcode ->
-                // Back from the form must not re-open the camera.
-                navController.navigate(AddFoodRoute(prefillBarcode = barcode)) {
+                navController.navigate(AddFoodRoute(prefillBarcode = barcode, fromScan = true)) {
                     popUpTo<BarcodeRoute> { inclusive = true }
                 }
             },

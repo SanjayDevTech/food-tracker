@@ -48,6 +48,8 @@ import com.example.foodtracker.data.AiLog
 import com.example.foodtracker.data.FoodCategory
 import com.example.foodtracker.data.NutritionBasis
 import com.example.foodtracker.data.ServingVariant
+import com.example.foodtracker.data.BarcodeSource
+import com.example.foodtracker.ui.LocalAppContainer
 import com.example.foodtracker.ui.appViewModel
 import com.example.foodtracker.ui.components.ExclusiveButtonGroup
 import com.example.foodtracker.ui.components.atoms.AppButton
@@ -99,10 +101,13 @@ import com.example.foodtracker.ui.theme.Spacing
 fun AddFoodScreen(
     onBack: () -> Unit,
     prefillBarcode: String? = null,
+    /** This form was opened by the scanner. See [AddFoodRoute.fromScan]. */
+    fromScan: Boolean = false,
     /** Open the recipe builder instead of typing values in. */
     onBuildFromIngredients: () -> Unit = {},
 ) {
     val vm: AddFoodViewModel = appViewModel { AddFoodViewModel(it.repository, it.profileStore) }
+    val handoff = LocalAppContainer.current.scanHandoff
     val state by vm.state.collectAsStateWithLifecycle()
     val haptics = rememberAppHaptics()
     var showAiInstructions by rememberSaveable { mutableStateOf(false) }
@@ -110,10 +115,27 @@ fun AddFoodScreen(
     var showAiLog by rememberSaveable { mutableStateOf(false) }
     val aiLogEntries by AiLog.entries.collectAsStateWithLifecycle()
     LaunchedEffect(state.saved) { if (state.saved) onBack() }
-    LaunchedEffect(prefillBarcode) {
-        if (!prefillBarcode.isNullOrBlank() && state.barcode.isNullOrBlank()) {
+    // The scan, if the scanner left one. `take()` clears it, and the view
+    // model ignores a second seed once the form holds a name, so a rotation
+    // keeps what the user has typed rather than re-seeding over it.
+    LaunchedEffect(fromScan) {
+        val scan = if (fromScan) handoff.take() else null
+        if (scan != null) {
+            vm.seedFromScan(scan)
+        } else if (!prefillBarcode.isNullOrBlank() && state.barcode.isNullOrBlank()) {
+            // Either a code nothing recognised, or a scan whose handoff did not
+            // survive — both leave the user typing, with the barcode kept so
+            // the next scan of this packet finds what they wrote.
             vm.seedBarcode(prefillBarcode)
         }
+    }
+
+    if (state.offerAiCompletion) {
+        AiCompletionPrompt(
+            source = state.scanSource,
+            onFill = { haptics.light(); vm.completeMissingFromAi() },
+            onSkip = { vm.declineAiCompletion() },
+        )
     }
 
     AiProgressDialog(
@@ -667,3 +689,41 @@ private fun optionalFields(s: AddFoodFormState, vm: AddFoodViewModel) = listOf(
     NumberFieldSpec("Essential amino acids", "g", s.essentialAminoAcids) { v -> vm.update { it.copy(essentialAminoAcids = v) } },
     NumberFieldSpec("of which leucine", "g", s.leucine) { v -> vm.update { it.copy(leucine = v) } },
 )
+
+/**
+ * Offers to fill what the packet did not list.
+ *
+ * Shown once, on arrival from a scan, and only when there is both a gap to
+ * fill and a key to fill it with. A packaged label carries energy, the macros
+ * and sodium; everything past that — the vitamins, the minerals — is simply
+ * absent from most entries, which is why a scanned food used to land in the
+ * diary contributing nothing to any of those targets.
+ *
+ * It asks rather than acting because the answer is a model's recollection of a
+ * branded product, not a measurement, and once saved it sits in the same
+ * fields as the numbers read off the pack. The user is holding the packet;
+ * they are the right one to decide.
+ */
+@Composable
+private fun AiCompletionPrompt(
+    source: BarcodeSource?,
+    onFill: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onSkip,
+        title = { Text("Fill in the rest?", style = AppText.titleL) },
+        text = {
+            Text(
+                "This packet lists its calories and macros" +
+                    (source?.let { " (${it.display})" } ?: "") +
+                    ", but no vitamins or minerals. AI can estimate them from the label. " +
+                    "They are an estimate, and everything stays editable.",
+                style = AppText.body,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        confirmButton = { AppTextButton(text = "Fill with AI", onClick = onFill) },
+        dismissButton = { AppTextButton(text = "Skip", onClick = onSkip) },
+    )
+}

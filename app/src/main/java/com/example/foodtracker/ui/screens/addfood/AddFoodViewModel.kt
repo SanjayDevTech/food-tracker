@@ -5,11 +5,15 @@ import androidx.lifecycle.viewModelScope
 import com.example.foodtracker.data.AiModel
 import com.example.foodtracker.data.AiNutrition
 import com.example.foodtracker.data.AiProvider
+import com.example.foodtracker.data.BarcodeProduct
+import com.example.foodtracker.data.BarcodeSource
 import com.example.foodtracker.data.FoodCategory
 import com.example.foodtracker.data.FoodRepository
 import com.example.foodtracker.data.NutritionBasis
+import com.example.foodtracker.data.AllNutrientFields
 import com.example.foodtracker.data.Nutrients
 import com.example.foodtracker.data.ProfileStore
+import com.example.foodtracker.data.ScannedProduct
 import com.example.foodtracker.data.ServingVariant
 import com.example.foodtracker.data.db.FoodEntity
 import kotlinx.coroutines.Job
@@ -82,6 +86,20 @@ data class AddFoodFormState(
     val insolubleFiber: String = "",
     val essentialAminoAcids: String = "",
     val leucine: String = "",
+    /**
+     * This form was opened by the scanner, not by "Add custom food".
+     *
+     * Only a scan earns the completion prompt and the fill-blanks-only AI
+     * pass. Deliberately *not* `barcode != null`: a barcode can be typed into
+     * a hand-built food, and that food's blank fields are blank because the
+     * user has not filled them in yet, not because a packet failed to list
+     * them.
+     */
+    val fromScan: Boolean = false,
+    /** The scan's source, for the provenance line. Null unless [fromScan]. */
+    val scanSource: BarcodeSource? = null,
+    /** The completion prompt is on screen, waiting for Fill or Skip. */
+    val offerAiCompletion: Boolean = false,
     val saved: Boolean = false,
     /** A save is in flight: a second tap must not insert the food twice. */
     val saving: Boolean = false,
@@ -181,7 +199,7 @@ class AddFoodViewModel(
      * Progress is surfaced via [AddFoodFormState.aiStep]. The form stays fully
      * editable throughout. No-op unless the user typed a name / AI is enabled.
      */
-    fun autofillFromAi(instructions: String = "") {
+    fun autofillFromAi(instructions: String = "", fillBlanksOnly: Boolean = false) {
         val name = _state.value.name.trim()
         val brand = _state.value.brand.trim()
         if (name.isBlank() || _state.value.aiStep != AiStep.Idle) return
@@ -194,7 +212,7 @@ class AddFoodViewModel(
         }
         aiJob = viewModelScope.launch {
             try {
-                runAutofill(name, brand, instructions)
+                runAutofill(name, brand, instructions, fillBlanksOnly)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -213,7 +231,12 @@ class AddFoodViewModel(
         }
     }
 
-    private suspend fun runAutofill(name: String, brand: String, instructions: String) {
+    private suspend fun runAutofill(
+        name: String,
+        brand: String,
+        instructions: String,
+        fillBlanksOnly: Boolean,
+    ) {
         run {
             val provider = profileStore.aiProvider.first()
             val key = profileStore.aiApiKey.first()
@@ -247,7 +270,7 @@ class AddFoodViewModel(
                 return
             }
             // Prefill immediately, then run the verification pass unless skipped.
-            applyResult(first)
+            applyResult(first, fillBlanksOnly)
 
             if (verifies) {
                 // What the first pass wrote, so the verify result only replaces
@@ -259,7 +282,10 @@ class AddFoodViewModel(
                     repository.verifyAiNutrition(name, brand, first, instructions, provider, model, key)
                 if (verified != null) {
                     _state.update { current ->
-                        mergeVerified(current, firstPass, firstPass.withResult(verified))
+                        val corrected =
+                            if (fillBlanksOnly) firstPass.fillBlanksFrom(firstPass.withResult(verified))
+                            else firstPass.withResult(verified)
+                        mergeVerified(current, firstPass, corrected)
                     }
                 }
             }
@@ -273,13 +299,74 @@ class AddFoodViewModel(
     }
 
     /** Write an AI result into the form on the per-serving basis. */
-    private fun applyResult(result: AiNutrition) {
-        _state.update { it.withResult(result) }
+    private fun applyResult(result: AiNutrition, fillBlanksOnly: Boolean = false) {
+        _state.update {
+            if (fillBlanksOnly) it.fillBlanksFrom(it.withResult(result)) else it.withResult(result)
+        }
     }
 
     /** Pre-fill just the barcode field — the rest of the form starts blank for manual entry. */
     fun seedBarcode(barcode: String) {
         _state.update { it.copy(barcode = barcode, category = FoodCategory.Packaged) }
+    }
+
+    /**
+     * Pre-fill the form from a resolved scan, then decide whether to offer the
+     * AI the gaps.
+     *
+     * The packet's own numbers go in as the user will save them, on the basis
+     * the source reports them in — this is the one screen in the app where the
+     * figures and the basis are both visible and both editable, which is the
+     * whole reason scans come here now instead of straight to the diary.
+     *
+     * No-op once the form holds anything: this runs from a `LaunchedEffect`,
+     * and a rotation must not wipe what the user has typed since.
+     */
+    fun seedFromScan(scan: ScannedProduct) {
+        if (_state.value.name.isNotBlank()) return
+        val seeded = when {
+            scan.product != null -> _state.value.withScannedProduct(scan.product, scan.basis)
+            scan.cached != null -> _state.value.withCachedFood(scan.cached)
+            else -> return
+        }
+        _state.value = seeded.copy(
+            fromScan = true,
+            scanSource = scan.source,
+            // Asked, never assumed: an AI guess at a branded packet's
+            // micronutrients is a guess, and it is about to be saved next to
+            // numbers read off the label, where the two become
+            // indistinguishable. The user opts in each time.
+            offerAiCompletion = seeded.aiEnabled && seeded.hasMissingNutrients,
+        )
+    }
+
+    /** Dismiss the completion prompt without running it. */
+    fun declineAiCompletion() {
+        _state.update { it.copy(offerAiCompletion = false) }
+    }
+
+    /**
+     * Fill only the fields the packet left blank, keeping every value that came
+     * off the label.
+     *
+     * **The label wins, always.** Calories, protein, carbs, fat, sugar and
+     * sodium are printed on the pack by law; an AI's recollection of a branded
+     * product is not in the same class of evidence, and overwriting the first
+     * with the second would be a downgrade the user never asked for. So this
+     * runs the ordinary lookup and then keeps only what lands in a gap.
+     *
+     * The known values ride along as context so the result is consistent with
+     * them rather than describing some other biscuit — and so the model answers
+     * on *this* form's basis. The AI's own serving size and basis are
+     * discarded for the same reason: its micronutrients have to be comparable
+     * with macros that are already sitting on the form, and a second serving
+     * size in the middle of that is how a sheet ends up mixing two scales.
+     */
+    fun completeMissingFromAi() {
+        val s = _state.value
+        if (!s.fromScan || s.aiStep != AiStep.Idle) return
+        _state.update { it.copy(offerAiCompletion = false) }
+        autofillFromAi(instructions = s.knownValuesPrompt(), fillBlanksOnly = true)
     }
 
     fun save() {
@@ -288,44 +375,7 @@ class AddFoodViewModel(
         _state.update { it.copy(saving = true) }
         val servingGrams = s.servingGrams.toDoubleOrNull()?.takeIf { it > 0 } ?: 100.0
         val servingLabel = s.servingLabel.ifBlank { "1 serving (${servingGrams.toInt()} g)" }
-        val entered = Nutrients(
-            calories = s.calories.toDoubleOrZero(),
-            carbs = s.carbs.toDoubleOrZero(),
-            sugar = s.sugar.toDoubleOrZero(),
-            freeSugar = s.freeSugar.toDoubleOrZero(),
-            fiber = s.fiber.toDoubleOrZero(),
-            protein = s.protein.toDoubleOrZero(),
-            fat = s.fat.toDoubleOrZero(),
-            saturatedFat = s.saturatedFat.toDoubleOrZero(),
-            omega3 = s.omega3.toDoubleOrZero(),
-            sodium = s.sodium.toDoubleOrZero(),
-            cholesterol = s.cholesterol.toDoubleOrZero(),
-            calcium = s.calcium.toDoubleOrZero(),
-            iron = s.iron.toDoubleOrZero(),
-            magnesium = s.magnesium.toDoubleOrZero(),
-            potassium = s.potassium.toDoubleOrZero(),
-            zinc = s.zinc.toDoubleOrZero(),
-            phosphorus = s.phosphorus.toDoubleOrZero(),
-            selenium = s.selenium.toDoubleOrZero(),
-            copper = s.copper.toDoubleOrZero(),
-            manganese = s.manganese.toDoubleOrZero(),
-            choline = s.choline.toDoubleOrZero(),
-            vitaminA = s.vitaminA.toDoubleOrZero(),
-            vitaminC = s.vitaminC.toDoubleOrZero(),
-            vitaminD = s.vitaminD.toDoubleOrZero(),
-            vitaminE = s.vitaminE.toDoubleOrZero(),
-            vitaminK = s.vitaminK.toDoubleOrZero(),
-            vitaminB12 = s.vitaminB12.toDoubleOrZero(),
-            folate = s.folate.toDoubleOrZero(),
-            vitaminB1 = s.vitaminB1.toDoubleOrZero(),
-            vitaminB2 = s.vitaminB2.toDoubleOrZero(),
-            vitaminB3 = s.vitaminB3.toDoubleOrZero(),
-            vitaminB6 = s.vitaminB6.toDoubleOrZero(),
-            solubleFiber = s.solubleFiber.toDoubleOrZero(),
-            insolubleFiber = s.insolubleFiber.toDoubleOrZero(),
-            essentialAminoAcids = s.essentialAminoAcids.toDoubleOrZero(),
-            leucine = s.leucine.toDoubleOrZero(),
-        )
+        val entered = s.enteredNutrients()
         // Storage is always per-100g — scale up when the user typed in per-serving.
         val per100g = when (s.basis) {
             NutritionBasis.Per100g -> entered
@@ -343,7 +393,7 @@ class AddFoodViewModel(
 
     private suspend fun saveFood(s: AddFoodFormState, servingGrams: Double, servingLabel: String, per100g: Nutrients) {
         run {
-            repository.upsertFood(
+            repository.saveCustomFood(
                 FoodEntity.fromNutrientsPer100g(
                     name = s.name.trim(),
                     brand = s.brand.trim().takeIf { it.isNotBlank() },
@@ -505,3 +555,335 @@ private fun Double.formatGrams(): String =
     if (this % 1.0 == 0.0) toInt().toString() else "%.1f".format(Locale.US, this)
 private fun Double.formatField(): String =
     if (this == 0.0) "" else if (this >= 100) this.toInt().toString() else "%.2f".format(Locale.US, this)
+
+
+/**
+ * True when the form is missing nutrients the AI could reasonably fill.
+ *
+ * Only the fields beyond the mandatory label panel count. A packet that lists
+ * its energy and macros and nothing else is the ordinary case, not a defect —
+ * it is exactly the gap this flow exists to close.
+ */
+internal val AddFoodFormState.hasMissingNutrients: Boolean
+    get() = freeSugar.isBlank() ||
+            omega3.isBlank() ||
+            cholesterol.isBlank() ||
+            calcium.isBlank() ||
+            iron.isBlank() ||
+            magnesium.isBlank() ||
+            potassium.isBlank() ||
+            zinc.isBlank() ||
+            phosphorus.isBlank() ||
+            selenium.isBlank() ||
+            copper.isBlank() ||
+            manganese.isBlank() ||
+            choline.isBlank() ||
+            vitaminA.isBlank() ||
+            vitaminC.isBlank() ||
+            vitaminD.isBlank() ||
+            vitaminE.isBlank() ||
+            vitaminK.isBlank() ||
+            vitaminB12.isBlank() ||
+            folate.isBlank() ||
+            vitaminB1.isBlank() ||
+            vitaminB2.isBlank() ||
+            vitaminB3.isBlank() ||
+            vitaminB6.isBlank() ||
+            solubleFiber.isBlank() ||
+            insolubleFiber.isBlank() ||
+            essentialAminoAcids.isBlank() ||
+            leucine.isBlank()
+
+/**
+ * The label's own figures, written out for the model as context.
+ *
+ * Two jobs: keep the answer consistent with the packet rather than with some
+ * other product of the same name, and pin the basis. The AI's reply is read
+ * for nutrients only, so if it answers on a different scale than the form is
+ * holding, the numbers that land in the gaps are silently wrong by that
+ * factor — which is precisely the kind of error nobody spots in a
+ * micronutrient.
+ */
+internal fun AddFoodFormState.knownValuesPrompt(): String {
+    val entered = enteredNutrients()
+    val basisText = when (basis) {
+        NutritionBasis.Per100g -> "per 100 g"
+        NutritionBasis.PerServing -> "per serving"
+    }
+    val known = AllNutrientFields
+        .filter { it.read(entered) > 0.0 }
+        .joinToString(", ") { f ->
+            "${f.label} ${f.read(entered).formatField()} ${f.unit.symbol}"
+        }
+    val missing = AllNutrientFields
+        .filter { it.read(entered) <= 0.0 }
+        .joinToString(", ") { it.label }
+
+    // The serving goes in either way. On the per-serving basis it is the scale
+    // the answer has to be on; on per-100 g it is still how the pack is sold,
+    // which is often the only thing that distinguishes a 30 g biscuit sachet
+    // from the 300 g pack of the same biscuit.
+    val serving = buildString {
+        append("Its pack serving is ")
+        append(servingGrams.ifBlank { "100" })
+        append(" g")
+        if (servingLabel.isNotBlank()) append(" (\"").append(servingLabel).append("\")")
+        append(".")
+    }
+
+    // The barcode goes in too. This prompt is only ever built for a scan, so
+    // there is always one, and it is the one thing on the form that names the
+    // exact pack rather than describing it: a GTIN pins the manufacturer and
+    // the size where "Crunchy Biscuit, Parle" could be any of a dozen packs.
+    // Its prefix also carries the issuing country (890 is India), which is the
+    // context the estimate most often needs and the form cannot otherwise give.
+    val code = barcode?.takeIf { it.isNotBlank() }
+
+    return buildString {
+        append("This is a packaged product")
+        if (code != null) {
+            append(", barcode ")
+            append(code)
+        }
+        append(". ")
+        append(serving)
+        if (known.isNotEmpty()) {
+            // "Its figures are", not "its label states": these come from the
+            // scan, but nutrientsAs() derives them by scaling when the source
+            // only reported the other basis, and the form's own basis switch
+            // and fields are editable before this runs. They are what the form
+            // holds, which is all we can honestly claim for them.
+            append(" Its figures, ")
+            append(basisText)
+            append(", are: ")
+            append(known)
+            append(".")
+        }
+        append(" Answer ")
+        append(basisText)
+        append(", on that same scale")
+        if (known.isNotEmpty()) append(", and keep the values above unchanged")
+        append(".")
+        if (missing.isNotEmpty()) {
+            append(" These are not reported, so estimate them for this product: ")
+            append(missing)
+            append(".")
+        }
+    }
+}
+
+/**
+ * [ai]'s values, but only where this form has nothing.
+ *
+ * Serving size, label and basis are this form's and are never taken from
+ * [ai] — see [AddFoodViewModel.completeMissingFromAi] for why mixing two
+ * serving scales in one set of figures is the failure to avoid.
+ */
+internal fun AddFoodFormState.fillBlanksFrom(ai: AddFoodFormState): AddFoodFormState {
+    fun keep(current: String, filled: String): String =
+        if (current.isBlank()) filled else current
+    return copy(
+        aiError = null,
+        calories = keep(calories, ai.calories),
+        carbs = keep(carbs, ai.carbs),
+        sugar = keep(sugar, ai.sugar),
+        freeSugar = keep(freeSugar, ai.freeSugar),
+        fiber = keep(fiber, ai.fiber),
+        protein = keep(protein, ai.protein),
+        fat = keep(fat, ai.fat),
+        saturatedFat = keep(saturatedFat, ai.saturatedFat),
+        omega3 = keep(omega3, ai.omega3),
+        sodium = keep(sodium, ai.sodium),
+        cholesterol = keep(cholesterol, ai.cholesterol),
+        calcium = keep(calcium, ai.calcium),
+        iron = keep(iron, ai.iron),
+        magnesium = keep(magnesium, ai.magnesium),
+        potassium = keep(potassium, ai.potassium),
+        zinc = keep(zinc, ai.zinc),
+        phosphorus = keep(phosphorus, ai.phosphorus),
+        selenium = keep(selenium, ai.selenium),
+        copper = keep(copper, ai.copper),
+        manganese = keep(manganese, ai.manganese),
+        choline = keep(choline, ai.choline),
+        vitaminA = keep(vitaminA, ai.vitaminA),
+        vitaminC = keep(vitaminC, ai.vitaminC),
+        vitaminD = keep(vitaminD, ai.vitaminD),
+        vitaminE = keep(vitaminE, ai.vitaminE),
+        vitaminK = keep(vitaminK, ai.vitaminK),
+        vitaminB12 = keep(vitaminB12, ai.vitaminB12),
+        folate = keep(folate, ai.folate),
+        vitaminB1 = keep(vitaminB1, ai.vitaminB1),
+        vitaminB2 = keep(vitaminB2, ai.vitaminB2),
+        vitaminB3 = keep(vitaminB3, ai.vitaminB3),
+        vitaminB6 = keep(vitaminB6, ai.vitaminB6),
+        solubleFiber = keep(solubleFiber, ai.solubleFiber),
+        insolubleFiber = keep(insolubleFiber, ai.insolubleFiber),
+        essentialAminoAcids = keep(essentialAminoAcids, ai.essentialAminoAcids),
+        leucine = keep(leucine, ai.leucine),
+    )
+}
+
+/**
+ * The form filled from a scanned product, on the basis the source reports.
+ *
+ * Values go in unscaled: the basis chip says which scale they are on and the
+ * save path converts to per-100 g, which is the same contract the hand-entry
+ * path has always had.
+ */
+internal fun AddFoodFormState.withScannedProduct(
+    product: BarcodeProduct,
+    basis: NutritionBasis,
+): AddFoodFormState {
+    val n = product.nutrientsAs(basis)
+    return copy(
+        name = product.name,
+        brand = product.brand.orEmpty(),
+        barcode = product.barcode,
+        category = FoodCategory.entries.firstOrNull { it.name == product.category }
+            ?: FoodCategory.Packaged,
+        basis = basis,
+        servingGrams = product.servingGrams.formatGrams(),
+        servingLabel = product.servingLabel,
+        servingLabelIsAuto = false,
+        calories = n.calories.formatField(),
+        carbs = n.carbs.formatField(),
+        sugar = n.sugar.formatField(),
+        freeSugar = n.freeSugar.formatField(),
+        fiber = n.fiber.formatField(),
+        protein = n.protein.formatField(),
+        fat = n.fat.formatField(),
+        saturatedFat = n.saturatedFat.formatField(),
+        omega3 = n.omega3.formatField(),
+        sodium = n.sodium.formatField(),
+        cholesterol = n.cholesterol.formatField(),
+        calcium = n.calcium.formatField(),
+        iron = n.iron.formatField(),
+        magnesium = n.magnesium.formatField(),
+        potassium = n.potassium.formatField(),
+        zinc = n.zinc.formatField(),
+        phosphorus = n.phosphorus.formatField(),
+        selenium = n.selenium.formatField(),
+        copper = n.copper.formatField(),
+        manganese = n.manganese.formatField(),
+        choline = n.choline.formatField(),
+        vitaminA = n.vitaminA.formatField(),
+        vitaminC = n.vitaminC.formatField(),
+        vitaminD = n.vitaminD.formatField(),
+        vitaminE = n.vitaminE.formatField(),
+        vitaminK = n.vitaminK.formatField(),
+        vitaminB12 = n.vitaminB12.formatField(),
+        folate = n.folate.formatField(),
+        vitaminB1 = n.vitaminB1.formatField(),
+        vitaminB2 = n.vitaminB2.formatField(),
+        vitaminB3 = n.vitaminB3.formatField(),
+        vitaminB6 = n.vitaminB6.formatField(),
+        solubleFiber = n.solubleFiber.formatField(),
+        insolubleFiber = n.insolubleFiber.formatField(),
+        essentialAminoAcids = n.essentialAminoAcids.formatField(),
+        leucine = n.leucine.formatField(),
+    )
+}
+
+/**
+ * The form filled from a row already in the database — a prior scan of this
+ * barcode, surfaced when every online source missed.
+ *
+ * Stored rows are per-100 g by definition, so the basis is pinned there.
+ */
+internal fun AddFoodFormState.withCachedFood(food: com.example.foodtracker.data.db.FoodEntity): AddFoodFormState {
+    val n = food.nutrientsPer100g(null, null, null)
+    return copy(
+        name = food.name,
+        brand = food.brand.orEmpty(),
+        barcode = food.barcode,
+        category = FoodCategory.entries.firstOrNull { it.name == food.category }
+            ?: FoodCategory.Packaged,
+        basis = NutritionBasis.Per100g,
+        servingGrams = food.servingGrams.formatGrams(),
+        servingLabel = food.servingLabel,
+        servingLabelIsAuto = false,
+        calories = n.calories.formatField(),
+        carbs = n.carbs.formatField(),
+        sugar = n.sugar.formatField(),
+        freeSugar = n.freeSugar.formatField(),
+        fiber = n.fiber.formatField(),
+        protein = n.protein.formatField(),
+        fat = n.fat.formatField(),
+        saturatedFat = n.saturatedFat.formatField(),
+        omega3 = n.omega3.formatField(),
+        sodium = n.sodium.formatField(),
+        cholesterol = n.cholesterol.formatField(),
+        calcium = n.calcium.formatField(),
+        iron = n.iron.formatField(),
+        magnesium = n.magnesium.formatField(),
+        potassium = n.potassium.formatField(),
+        zinc = n.zinc.formatField(),
+        phosphorus = n.phosphorus.formatField(),
+        selenium = n.selenium.formatField(),
+        copper = n.copper.formatField(),
+        manganese = n.manganese.formatField(),
+        choline = n.choline.formatField(),
+        vitaminA = n.vitaminA.formatField(),
+        vitaminC = n.vitaminC.formatField(),
+        vitaminD = n.vitaminD.formatField(),
+        vitaminE = n.vitaminE.formatField(),
+        vitaminK = n.vitaminK.formatField(),
+        vitaminB12 = n.vitaminB12.formatField(),
+        folate = n.folate.formatField(),
+        vitaminB1 = n.vitaminB1.formatField(),
+        vitaminB2 = n.vitaminB2.formatField(),
+        vitaminB3 = n.vitaminB3.formatField(),
+        vitaminB6 = n.vitaminB6.formatField(),
+        solubleFiber = n.solubleFiber.formatField(),
+        insolubleFiber = n.insolubleFiber.formatField(),
+        essentialAminoAcids = n.essentialAminoAcids.formatField(),
+        leucine = n.leucine.formatField(),
+    )
+}
+
+/**
+ * The figures currently on the form, as [Nutrients], on whatever basis the
+ * form is set to.
+ *
+ * Shared by the save path and the AI context prompt so the numbers the model
+ * is told about are exactly the numbers that would be stored — a second
+ * transcription of thirty-six fields is a second place for them to drift.
+ */
+internal fun AddFoodFormState.enteredNutrients(): Nutrients = Nutrients(
+    calories = calories.toDoubleOrZero(),
+    carbs = carbs.toDoubleOrZero(),
+    sugar = sugar.toDoubleOrZero(),
+    freeSugar = freeSugar.toDoubleOrZero(),
+    fiber = fiber.toDoubleOrZero(),
+    protein = protein.toDoubleOrZero(),
+    fat = fat.toDoubleOrZero(),
+    saturatedFat = saturatedFat.toDoubleOrZero(),
+    omega3 = omega3.toDoubleOrZero(),
+    sodium = sodium.toDoubleOrZero(),
+    cholesterol = cholesterol.toDoubleOrZero(),
+    calcium = calcium.toDoubleOrZero(),
+    iron = iron.toDoubleOrZero(),
+    magnesium = magnesium.toDoubleOrZero(),
+    potassium = potassium.toDoubleOrZero(),
+    zinc = zinc.toDoubleOrZero(),
+    phosphorus = phosphorus.toDoubleOrZero(),
+    selenium = selenium.toDoubleOrZero(),
+    copper = copper.toDoubleOrZero(),
+    manganese = manganese.toDoubleOrZero(),
+    choline = choline.toDoubleOrZero(),
+    vitaminA = vitaminA.toDoubleOrZero(),
+    vitaminC = vitaminC.toDoubleOrZero(),
+    vitaminD = vitaminD.toDoubleOrZero(),
+    vitaminE = vitaminE.toDoubleOrZero(),
+    vitaminK = vitaminK.toDoubleOrZero(),
+    vitaminB12 = vitaminB12.toDoubleOrZero(),
+    folate = folate.toDoubleOrZero(),
+    vitaminB1 = vitaminB1.toDoubleOrZero(),
+    vitaminB2 = vitaminB2.toDoubleOrZero(),
+    vitaminB3 = vitaminB3.toDoubleOrZero(),
+    vitaminB6 = vitaminB6.toDoubleOrZero(),
+    solubleFiber = solubleFiber.toDoubleOrZero(),
+    insolubleFiber = insolubleFiber.toDoubleOrZero(),
+    essentialAminoAcids = essentialAminoAcids.toDoubleOrZero(),
+    leucine = leucine.toDoubleOrZero(),
+)

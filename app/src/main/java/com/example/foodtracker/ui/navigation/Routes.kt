@@ -38,12 +38,36 @@ data class LogFoodRoute(
     val epochDay: Long? = null,
 )
 
+/**
+ * The custom-food form.
+ *
+ * @param prefillBarcode seeds the barcode field. Set by both scanner exits —
+ *        a resolved scan and a code that matched nothing — so the saved food
+ *        carries its barcode either way and the next scan of that packet finds
+ *        it.
+ * @param fromScan this form was opened by the scanner. The product itself
+ *        travels out of band (see
+ *        [com.example.foodtracker.data.ScanHandoff]); this says a scan
+ *        happened, which is what decides whether the form offers to fill the
+ *        packet's gaps with AI. It survives into the back stack, so the offer
+ *        is still correct after the process is restarted on top of this form.
+ */
 @Serializable
-data class AddFoodRoute(val prefillBarcode: String? = null)
+data class AddFoodRoute(
+    val prefillBarcode: String? = null,
+    val fromScan: Boolean = false,
+)
 
-/** The scanner, logging into [epochDay] and [mealType]. Null means today and the clock's meal. */
+/**
+ * The scanner.
+ *
+ * Carries no day and no meal: a scan no longer writes a diary entry. It
+ * resolves a packet, hands it to [AddFoodRoute], and the food is logged from
+ * the picker afterwards like any other — which is also where the day and the
+ * meal already live.
+ */
 @Serializable
-data class BarcodeRoute(val epochDay: Long? = null, val mealType: String? = null)
+object BarcodeRoute
 
 /**
  * The recipe builder. Both null: a new recipe. [editId]: edit that recipe in
