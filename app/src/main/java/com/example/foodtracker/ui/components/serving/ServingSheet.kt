@@ -9,11 +9,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
@@ -30,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +43,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
 import com.example.foodtracker.data.CookingOil
 import com.example.foodtracker.data.MealType
 import com.example.foodtracker.data.OilAmount
@@ -250,38 +250,41 @@ fun ServingSheet(
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
     ) {
         // Opens compact — name, hero, a "What's in it" row and the inputs — and
-        // the sheet is sized to that. Dragging up anywhere on it (or tapping the
-        // row) opens the details, and the sheet grows to fit them.
+        // the sheet is sized to that. Tapping the row opens the details, and the
+        // sheet grows to fit them.
+        //
+        // **There is deliberately no drag-to-open.** It was tried, and the
+        // interaction cannot be made safe on this sheet: expanding resizes the
+        // sheet, and resizing it while Material's own drag is live leaves the
+        // sheet anchored above its top — content under the status bar, and on
+        // some devices every later touch swallowed until it is closed. Working
+        // around that meant intercepting the gesture on the Initial pass and
+        // racing the sheet for its own pointer stream, which is a fight this
+        // file should not be having for an affordance the header row already
+        // provides. One tap, one job, no gesture arbitration.
         var showDetails by rememberSaveable { mutableStateOf(false) }
-        val dragToOpen = with(LocalDensity.current) { DRAG_TO_OPEN.toPx() }
         // imePadding: typing grams in the bottom bar lifts it above the keyboard.
         Column(
             Modifier
                 .fillMaxWidth()
-                .pointerInput(showDetails) {
-                    if (showDetails) return@pointerInput
-                    // Upward movement is consumed here, before the sheet sees
-                    // it. Otherwise the sheet starts its own drag, the details
-                    // then grow it mid-drag, and Material's sheet is left stuck
-                    // swallowing every later touch: no dropdown, stepper or
-                    // scroll works until it is closed. The sheet is already at
-                    // its top, so an upward drag has nothing to do there anyway.
-                    // Downward movement is left alone, so dragging down still
-                    // dismisses the sheet as usual.
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        var dy = 0f
-                        while (true) {
-                            val change = awaitPointerEvent(PointerEventPass.Initial).changes
-                                .firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            val step = change.position.y - change.previousPosition.y
-                            dy += step
-                            if (step < 0f) change.consume()
-                            if (dy < -dragToOpen) showDetails = true
-                        }
-                    }
-                }
+                // Never more than [SHEET_MAX_FRACTION] of the screen.
+                //
+                // Material dismisses a sheet on release if it has been dragged
+                // past half its own height, or flung past the velocity
+                // threshold. Left to grow, this sheet fills the window — and
+                // then half its height is further than the screen has room to
+                // drag, because the drag starts partway down the sheet in the
+                // first place. Measured on a 2424px screen: the furthest a
+                // slow drag can push it is ~1179px against a threshold of
+                // 1212px. A fling still dismissed it, so the sheet could only
+                // be closed quickly, never carefully.
+                //
+                // Capping the content fixes that at the root and pays twice
+                // over: it leaves a strip of scrim, which is itself a way out,
+                // and it keeps the sheet from running under the status bar.
+                // The scrolling middle has `weight(1f, fill = false)`, so this
+                // lands on the nutrient list and nothing else moves.
+                .heightIn(max = sheetMaxHeight())
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
@@ -380,9 +383,6 @@ private fun PageSection(
     }
 }
 
-/** How far an upward drag on the compact sheet goes before it opens the details. */
-private val DRAG_TO_OPEN = 24.dp
-
 /**
  * "What's in it", which also opens and closes the details: "Show ⌄" while
  * they are hidden, the serving weight and ⌃ once open.
@@ -406,5 +406,25 @@ private fun DetailsHeader(expanded: Boolean, trailing: String, onToggle: () -> U
             tint = scheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
         )
+    }
+}
+
+/**
+ * How much of the screen the sheet may cover once its details are open.
+ *
+ * Not a tuning knob: below roughly this, a slow drag can reach the halfway
+ * point Material needs to dismiss the sheet; at full height it cannot. See the
+ * call site.
+ */
+private const val SHEET_MAX_FRACTION = 0.92f
+
+/** [SHEET_MAX_FRACTION] of the window below the status bar, in dp. */
+@Composable
+private fun sheetMaxHeight(): Dp {
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize.height
+    val statusBar = WindowInsets.statusBars.getTop(density)
+    return with(density) {
+        ((window - statusBar) * SHEET_MAX_FRACTION).toInt().coerceAtLeast(0).toDp()
     }
 }
