@@ -99,6 +99,10 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// MigrationTestHelper opens the exported schema JSON at runtime, on the device,
+// so the schemas directory has to ship inside the test APK.
+android.sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -148,6 +152,11 @@ dependencies {
     // serialization layer) and ping widgets to update after food log writes.
     implementation(libs.androidx.glance.appwidget)
     testImplementation(libs.junit)
+
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
