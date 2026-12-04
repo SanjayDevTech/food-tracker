@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -97,7 +98,13 @@ fun RecipeScreen(
     Scaffold(
         topBar = { AppTopBar(title = title, onBack = onBack) },
         bottomBar = {
-            Column(Modifier.swallowTouches().navigationBarsPadding()) {
+            // imePadding, like the serving sheet's footer: with
+            // enableEdgeToEdge() the window does not resize for the keyboard,
+            // and Scaffold's contentWindowInsets covers the system bars only.
+            // Lifting the bar also shortens the list above it -- the list is
+            // sized by this padding rather than padded inside it -- so the
+            // focused field has somewhere to scroll to.
+            Column(Modifier.swallowTouches().navigationBarsPadding().imePadding()) {
                 AppDivider()
                 if (state.locked && editId != null) {
                     AppButton(

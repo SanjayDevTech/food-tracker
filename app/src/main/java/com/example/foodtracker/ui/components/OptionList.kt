@@ -31,7 +31,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -161,7 +160,14 @@ fun OptionRow(
     alignTop: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val ring by animateColorAsState(if (selected) scheme.primary else Color.Transparent, label = "optRing")
+    // Fading to a bare Transparent passes through translucent BLACK --
+    // Transparent is #00000000, so the midpoint of the lerp is a grey
+    // ghost of the colour. Fading to the target at zero alpha keeps the
+    // hue all the way out.
+    val ring by animateColorAsState(
+        if (selected) scheme.primary else scheme.primary.copy(alpha = 0f),
+        label = "optRing",
+    )
     val shape = RoundedCornerShape(Radius.md)
     Row(
         modifier

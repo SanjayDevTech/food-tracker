@@ -74,7 +74,14 @@ private fun ThemeOption(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val ring by animateColorAsState(if (selected) scheme.primary else Color.Transparent, label = "themeRing")
+    // Fading to a bare Transparent passes through translucent BLACK --
+    // Transparent is #00000000, so the midpoint of the lerp is a grey
+    // ghost of the colour. Fading to the target at zero alpha keeps the
+    // hue all the way out.
+    val ring by animateColorAsState(
+        if (selected) scheme.primary else scheme.primary.copy(alpha = 0f),
+        label = "themeRing",
+    )
     // A tiny preview of each canvas: light card on grey, dark card on black, half and half.
     val (top, bottom) = when (option) {
         ThemeMode.Light -> Color(0xFFF4F4F7) to Color(0xFFFFFFFF)

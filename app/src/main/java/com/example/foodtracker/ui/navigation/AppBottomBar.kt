@@ -191,7 +191,14 @@ fun AppBottomBar(
 @Composable
 private fun BarItem(dest: BarDestination, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val fill by animateColorAsState(if (selected) scheme.primary else Color.Transparent, label = "tabFill")
+    // Fading to a bare Transparent passes through translucent BLACK --
+    // Transparent is #00000000, so the midpoint of the lerp is a grey
+    // ghost of the colour. Fading to the target at zero alpha keeps the
+    // hue all the way out.
+    val fill by animateColorAsState(
+        if (selected) scheme.primary else scheme.primary.copy(alpha = 0f),
+        label = "tabFill",
+    )
     val ink by animateColorAsState(if (selected) scheme.onPrimary else scheme.onSurfaceVariant, label = "tabInk")
     Box(
         modifier
