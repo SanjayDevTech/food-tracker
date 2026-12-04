@@ -75,6 +75,7 @@ import com.example.foodtracker.ui.components.PeriodPill
 import com.example.foodtracker.ui.components.atoms.cardColor
 import com.example.foodtracker.ui.components.atoms.deviceLocale
 import com.example.foodtracker.ui.components.atoms.pressable
+import com.example.foodtracker.ui.components.atoms.swallowTouches
 import com.example.foodtracker.ui.theme.AppText
 import com.example.foodtracker.ui.theme.Pastel
 import com.example.foodtracker.ui.theme.Radius
@@ -114,6 +115,7 @@ fun TodayHeader(
         modifier
             .fillMaxWidth()
             .background(scheme.background)
+            .swallowTouches()
             .statusBarsPadding()
             .padding(start = Spacing.gutter, end = Spacing.s, top = Spacing.m, bottom = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,

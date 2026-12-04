@@ -40,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -57,6 +56,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.UserRound
 import com.example.foodtracker.ui.components.atoms.cardColor
+import com.example.foodtracker.ui.components.atoms.swallowTouches
 import com.example.foodtracker.ui.components.atoms.pressable
 import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.theme.AppText
@@ -126,7 +126,7 @@ fun AppBottomBar(
             .fillMaxWidth()
             // Swallow touches in the gaps so they never reach the list
             // scrolling underneath the floating bar.
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+            .swallowTouches()
             .navigationBarsPadding()
             .padding(start = Spacing.xl, end = Spacing.xl, bottom = BarBottomGap),
         verticalAlignment = Alignment.CenterVertically,

@@ -55,6 +55,7 @@ import com.example.foodtracker.ui.components.atoms.Metric
 import com.example.foodtracker.ui.components.atoms.NumberField
 import com.example.foodtracker.ui.components.atoms.Section
 import com.example.foodtracker.ui.components.atoms.grouped
+import com.example.foodtracker.ui.components.atoms.swallowTouches
 import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.theme.AppText
 import com.example.foodtracker.ui.theme.Spacing
@@ -96,7 +97,7 @@ fun RecipeScreen(
     Scaffold(
         topBar = { AppTopBar(title = title, onBack = onBack) },
         bottomBar = {
-            Column(Modifier.navigationBarsPadding()) {
+            Column(Modifier.swallowTouches().navigationBarsPadding()) {
                 AppDivider()
                 if (state.locked && editId != null) {
                     AppButton(

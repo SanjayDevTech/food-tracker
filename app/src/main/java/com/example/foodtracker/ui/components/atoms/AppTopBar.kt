@@ -61,7 +61,7 @@ fun AppTopBar(
     )
     if (onBack != null) {
         CenterAlignedTopAppBar(
-            modifier = modifier,
+            modifier = modifier.swallowTouches(),
             title = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(title, style = AppText.titleM, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -84,7 +84,7 @@ fun AppTopBar(
         )
     } else {
         TopAppBar(
-            modifier = modifier,
+            modifier = modifier.swallowTouches(),
             title = {
                 Column {
                     Text(title, style = AppText.headline)

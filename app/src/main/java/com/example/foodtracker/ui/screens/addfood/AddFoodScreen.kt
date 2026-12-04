@@ -61,6 +61,7 @@ import com.example.foodtracker.ui.components.atoms.NumberFieldGrid
 import com.example.foodtracker.ui.components.atoms.NumberFieldSpec
 import com.example.foodtracker.ui.components.atoms.Section
 import com.example.foodtracker.ui.components.atoms.filledCount
+import com.example.foodtracker.ui.components.atoms.swallowTouches
 import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.theme.AppText
 import com.example.foodtracker.ui.theme.Radius
@@ -243,7 +244,7 @@ fun AddFoodScreen(
             // Pinned, not scrolled to. With four collapsible sections the page's
             // height now depends on what the user opened, so a save button at
             // the bottom of the scroll would be somewhere different every time.
-            Column(Modifier.navigationBarsPadding()) {
+            Column(Modifier.swallowTouches().navigationBarsPadding()) {
                 AppDivider()
                 AppButton(
                     text = "Save food",
