@@ -40,7 +40,6 @@ import com.example.foodtracker.ui.components.TimePickerDialog
 import com.example.foodtracker.ui.components.atoms.AppButton
 import com.example.foodtracker.ui.components.atoms.AppDivider
 import com.example.foodtracker.ui.components.atoms.AppTopBar
-import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.components.atoms.Section
 import com.example.foodtracker.ui.theme.AppText
 import com.example.foodtracker.ui.theme.Spacing
@@ -201,7 +200,6 @@ private fun ReminderRow(
     onToggle: (Boolean) -> Unit,
     onEditTime: () -> Unit,
 ) {
-    val haptics = rememberAppHaptics()
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
@@ -232,10 +230,7 @@ private fun ReminderRow(
         Spacer(Modifier.width(Spacing.m))
         AppSwitch(
             checked = config.enabled,
-            onCheckedChange = {
-                haptics.light()
-                onToggle(it)
-            },
+            onCheckedChange = onToggle,
         )
     }
 }

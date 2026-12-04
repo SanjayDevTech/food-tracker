@@ -34,7 +34,6 @@ import com.example.foodtracker.ui.components.FoodRow
 import com.example.foodtracker.ui.components.atoms.AppDivider
 import com.example.foodtracker.ui.components.atoms.AppTextButton
 import com.example.foodtracker.ui.components.atoms.AppTopBar
-import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.theme.AppText
 import com.example.foodtracker.ui.theme.Radius
 import com.example.foodtracker.ui.theme.Spacing
@@ -64,7 +63,6 @@ fun PlanPickFoodScreen(
     val vm: PlanAddViewModel = appViewModel { PlanAddViewModel(it.repository) }
     val query by vm.query.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
-    val haptics = rememberAppHaptics()
 
     var picked by remember { mutableStateOf<FoodEntity?>(null) }
 
@@ -76,7 +74,7 @@ fun PlanPickFoodScreen(
                 title = "Add to ${slot.displayName.lowercase()}",
                 onBack = onBack,
                 actions = {
-                    AppTextButton(text = "Rich in…", onClick = { haptics.light(); onOpenRichFoods() })
+                    AppTextButton(text = "Rich in…", onClick = onOpenRichFoods)
                 },
             )
         },
@@ -119,7 +117,7 @@ fun PlanPickFoodScreen(
                 LazyColumn(Modifier.fillMaxSize()) {
                     itemsIndexed(results, key = { _, food -> food.id }) { index, food ->
                         if (index > 0) AppDivider()
-                        FoodRow(food = food, onClick = { haptics.light(); picked = food })
+                        FoodRow(food = food, onClick = { picked = food })
                     }
                 }
             }

@@ -128,7 +128,7 @@ fun PlanScreen(
                             value = grouped(state.totals.calories),
                             unit = "kcal",
                             caption = "Macro split and every nutrient it gives you",
-                            onClick = { haptics.light(); showNutrition = true },
+                            onClick = { showNutrition = true },
                         )
                     }
                 }
@@ -153,10 +153,10 @@ fun PlanScreen(
                     ) {
                         rows.forEachIndexed { index, row ->
                             if (index > 0) AppDivider()
-                            PlanLine(row = row, onClick = { haptics.light(); editing = row })
+                            PlanLine(row = row, onClick = { editing = row })
                         }
                         if (rows.isNotEmpty()) AppDivider()
-                        AddFoodRow(slot = slot, onClick = { haptics.light(); onAddFood(slot) })
+                        AddFoodRow(slot = slot, onClick = { onAddFood(slot) })
                     }
                 }
             }

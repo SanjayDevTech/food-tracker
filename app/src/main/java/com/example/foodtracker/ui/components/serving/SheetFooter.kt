@@ -396,10 +396,7 @@ internal fun FieldTile(
     val haptics = rememberAppHaptics()
     val scheme = MaterialTheme.colorScheme
     Surface(
-        onClick = {
-            haptics.light()
-            onClick()
-        },
+        onClick = onClick,
         modifier = modifier.fillMaxWidth().height(ControlHeight),
         shape = RoundedCornerShape(Radius.md),
         color = softFill(),

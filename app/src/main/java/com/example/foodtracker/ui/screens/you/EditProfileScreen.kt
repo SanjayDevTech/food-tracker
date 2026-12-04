@@ -52,7 +52,6 @@ import com.example.foodtracker.ui.components.atoms.AppDivider
 import com.example.foodtracker.ui.components.atoms.formatValue
 import com.example.foodtracker.ui.components.atoms.AppTextButton
 import com.example.foodtracker.ui.components.atoms.AppTopBar
-import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.components.atoms.Section
 import com.example.foodtracker.ui.screens.you.sheets.AllTargetsSheet
 import com.example.foodtracker.ui.theme.AppText
@@ -95,7 +94,6 @@ import java.util.Locale
 fun EditProfileScreen(onBack: () -> Unit) {
     val vm: EditProfileViewModel = appViewModel { EditProfileViewModel(it.profileStore) }
     val state by vm.state.collectAsStateWithLifecycle()
-    val haptics = rememberAppHaptics()
     val scheme = MaterialTheme.colorScheme
     var showAllTargets by remember { mutableStateOf(false) }
 
@@ -110,10 +108,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     // Pinned, and always enabled: with nothing changed the view
                     // model short-circuits to the callback, so Save is never a
                     // dead button the user has to reason about.
-                    AppTextButton("Save", onClick = {
-                        haptics.confirm()
-                        vm.save(onBack)
-                    })
+                    AppTextButton("Save", onClick = { vm.save(onBack) })
                 },
             )
         },

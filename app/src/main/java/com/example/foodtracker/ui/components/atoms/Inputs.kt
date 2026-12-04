@@ -1,6 +1,7 @@
 package com.example.foodtracker.ui.components.atoms
 
 import kotlin.math.roundToInt
+import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.theme.Spacing
 import com.example.foodtracker.ui.theme.Sizes
 import androidx.compose.ui.semantics.setProgress
@@ -184,9 +185,15 @@ fun AppSwitch(
 ) {
     val scheme = MaterialTheme.colorScheme
     val dark = AppTheme.extras.isDark
+    // The cue lives here, not at the call sites: a switch is a switch wherever
+    // it is, and three of the seven callers used to add their own while four
+    // stayed silent — including the one in Profile that turns haptics on.
+    val haptics = rememberAppHaptics()
     Switch(
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onCheckedChange = onCheckedChange?.let { change ->
+            { value: Boolean -> haptics.light(); change(value) }
+        },
         modifier = modifier,
         enabled = enabled,
         colors = SwitchDefaults.colors(

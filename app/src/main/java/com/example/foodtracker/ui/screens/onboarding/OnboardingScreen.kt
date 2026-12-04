@@ -570,7 +570,6 @@ private fun ExpandableRow(
             title = title,
             modifier = Modifier
                 .clickable {
-                    haptics.light()
                     expanded = !expanded
                 }
                 .heightIn(min = Sizes.touchTarget),
@@ -638,7 +637,6 @@ private fun BackupsSection(
             AppTextButton(
                 text = if (state.backupFolderLabel == null) "Choose" else "Change",
                 onClick = {
-                    haptics.light()
                     onPickFolder()
                 },
             )
@@ -810,10 +808,7 @@ private fun ReminderRow(
         Spacer(Modifier.width(Spacing.m))
         AppSwitch(
             checked = config.enabled,
-            onCheckedChange = {
-                haptics.light()
-                onToggle(it)
-            },
+            onCheckedChange = onToggle,
         )
     }
 }
@@ -857,10 +852,7 @@ private fun AiSection(state: OnboardingUiState, vm: OnboardingViewModel) {
         }
         AppSwitch(
             checked = state.aiEnabled,
-            onCheckedChange = {
-                haptics.light()
-                vm.setAiEnabled(it)
-            },
+            onCheckedChange = vm::setAiEnabled,
         )
     }
 

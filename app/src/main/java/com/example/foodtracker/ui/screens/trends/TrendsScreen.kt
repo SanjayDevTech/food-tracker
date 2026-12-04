@@ -205,7 +205,6 @@ fun TrendsScreen(
                                 text = if (showAllFoods) "Show less"
                                 else "Show all ${state.topFoods.size}",
                                 onClick = {
-                                    haptics.light()
                                     showAllFoods = !showAllFoods
                                 },
                             )
@@ -258,7 +257,6 @@ fun TrendsScreen(
                                 text = if (showAllNutrients) "Show less"
                                 else "Show all ${state.heatmap.size} nutrients",
                                 onClick = {
-                                    haptics.light()
                                     showAllNutrients = !showAllNutrients
                                 },
                             )
@@ -303,7 +301,6 @@ fun TrendsScreen(
                                 text = if (showHistory) "Hide history"
                                 else "History (${state.weightEntries.size})",
                                 onClick = {
-                                    haptics.light()
                                     showHistory = !showHistory
                                 },
                             )

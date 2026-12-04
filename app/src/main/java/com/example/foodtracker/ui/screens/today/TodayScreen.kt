@@ -167,7 +167,7 @@ fun TodayScreen(
                         remaining = state.planRemaining,
                         summary = state.planSummary,
                         caption = planCaption(state.planNextFoods),
-                        onClick = { haptics.light(); onOpenPlan() },
+                        onClick = onOpenPlan,
                         modifier = Modifier.staggerIn(1),
                     )
                 }
@@ -211,8 +211,8 @@ fun TodayScreen(
                     goals = state.goals,
                     waterMl = state.waterMl,
                     waterGoalMl = state.goals.waterMl,
-                    onMacro = { field -> haptics.light(); detailField = field },
-                    onWater = { haptics.light(); sheet = TodaySheet.Water },
+                    onMacro = { field -> detailField = field },
+                    onWater = { sheet = TodaySheet.Water },
                     modifier = Modifier.staggerIn(3),
                 )
             }
@@ -232,7 +232,7 @@ fun TodayScreen(
                     consumed = state.totalNutrients,
                     goals = state.goals,
                     hasLogs = state.logs.isNotEmpty(),
-                    onWeight = { haptics.light(); sheet = TodaySheet.Weight },
+                    onWeight = { sheet = TodaySheet.Weight },
                     onNutrients = { onOpenAllNutrients(state.epochDay) },
                     modifier = Modifier.staggerIn(5),
                 )

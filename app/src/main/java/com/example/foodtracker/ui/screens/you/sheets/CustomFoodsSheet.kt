@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.foodtracker.ui.components.atoms.AppSheet
 import com.example.foodtracker.ui.components.atoms.AppTextButton
-import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.screens.you.StatBlock
 import com.example.foodtracker.ui.theme.AppText
 import com.example.foodtracker.ui.theme.Elevation
@@ -55,7 +54,6 @@ fun CustomFoodsSheet(
     onDismiss: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val haptics = rememberAppHaptics()
     var confirming by remember { mutableStateOf(false) }
 
     AppSheet(title = "Custom foods", onDismiss = onDismiss) {
@@ -74,7 +72,6 @@ fun CustomFoodsSheet(
         Spacer(Modifier.height(Spacing.xl))
         OutlinedButton(
             onClick = {
-                haptics.light()
                 confirming = true
             },
             enabled = count > 0,

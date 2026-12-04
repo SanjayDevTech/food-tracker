@@ -55,7 +55,6 @@ import com.example.foodtracker.ui.components.atoms.AppTopBar
 import com.example.foodtracker.ui.components.atoms.Meter
 import com.example.foodtracker.ui.components.atoms.ValueText
 import com.example.foodtracker.ui.components.color
-import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.screens.plan.PlanAddViewModel
 import com.example.foodtracker.ui.screens.plan.PlanAmountSheet
 import com.example.foodtracker.ui.components.atoms.Section

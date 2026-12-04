@@ -258,7 +258,6 @@ fun DataBackupScreen(onBack: () -> Unit) {
                         AppButton(
                             text = "Export",
                             onClick = {
-                                haptics.light()
                                 exportLauncher.launch(defaultExportFilename())
                             },
                             enabled = !state.busy,
@@ -267,7 +266,6 @@ fun DataBackupScreen(onBack: () -> Unit) {
                         AppOutlinedButton(
                             text = "Import",
                             onClick = {
-                                haptics.light()
                                 confirmImport = true
                             },
                             enabled = !state.busy,
@@ -314,7 +312,6 @@ fun DataBackupScreen(onBack: () -> Unit) {
                     FolderRow(
                         folderLabel = state.folderLabel,
                         onPick = {
-                            haptics.light()
                             folderLauncher.launch(null)
                         },
                         onReset = vm::clearBackupFolder,
@@ -359,7 +356,6 @@ fun DataBackupScreen(onBack: () -> Unit) {
                         AppTextButton(
                             text = "Have a backup file? Choose its folder",
                             onClick = {
-                                haptics.light()
                                 folderLauncher.launch(DOWNLOADS_BACKUP_FOLDER)
                             },
                         )
@@ -417,7 +413,6 @@ fun DataBackupScreen(onBack: () -> Unit) {
                         text = analysisWindow?.let { "Export logs (${it.inlineLabel})" }
                             ?: "Pick dates to export",
                         onClick = {
-                            haptics.light()
                             analysisWindow?.let {
                                 analysisExportLauncher.launch(analysisExportFilename(it))
                             }
@@ -537,7 +532,6 @@ private fun AnalysisRangeDialog(
                 enabled = chosen != null,
                 onClick = {
                     if (picked?.end != null) {
-                        haptics.confirm()
                         onConfirm(picked.start, picked.end)
                     }
                 },

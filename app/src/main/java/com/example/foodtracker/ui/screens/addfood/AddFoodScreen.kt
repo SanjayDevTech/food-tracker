@@ -256,7 +256,6 @@ fun AddFoodScreen(
                 AppButton(
                     text = "Save food",
                     onClick = {
-                        haptics.confirm()
                         vm.save()
                     },
                     enabled = state.name.isNotBlank() && !state.saving && !state.saved,
@@ -282,7 +281,7 @@ fun AddFoodScreen(
             // a scanned barcode — that form is for a packaged product.
             if (prefillBarcode.isNullOrBlank()) {
                 item("from-ingredients") {
-                    BuildFromIngredientsRow(onClick = { haptics.light(); onBuildFromIngredients() })
+                    BuildFromIngredientsRow(onClick = onBuildFromIngredients)
                 }
             }
             item("basics") {
@@ -596,7 +595,6 @@ private fun FieldSection(
             title = title,
             modifier = Modifier
                 .clickable {
-                    haptics.light()
                     expanded = !expanded
                 }
                 // The whole head is the hit target, and an eyebrow plus a

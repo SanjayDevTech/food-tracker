@@ -119,7 +119,7 @@ fun WaterSheet(
             // slot rather than being a fifth, narrower sibling of the glasses.
             QuickAddRow(onAdd = { ml ->
                 guard.run(epochDay) {
-                    haptics.confirm()
+                    haptics.toggle()
                     vm.addWater(ml)
                 }
             })
@@ -128,7 +128,7 @@ fun WaterSheet(
                 text = "+ 1 L bottle",
                 onClick = {
                     guard.run(epochDay) {
-                        haptics.confirm()
+                        haptics.toggle()
                         vm.addWater(BOTTLE_ML)
                     }
                 },

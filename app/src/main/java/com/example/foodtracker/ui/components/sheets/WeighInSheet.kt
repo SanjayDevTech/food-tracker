@@ -235,7 +235,6 @@ fun WeighInSheet(
                 enabled = state.canSave,
                 onClick = {
                     guard.run(epochDay) {
-                        haptics.confirm()
                         vm.saveEntry {
                             // Animate the sheet out before the caller drops it, so
                             // saving looks like a dismissal rather than a disappearance.

@@ -20,7 +20,6 @@ import com.example.foodtracker.ui.components.atoms.AppButton
 import com.example.foodtracker.ui.components.atoms.AppTextButton
 import com.example.foodtracker.ui.components.atoms.LocalBehind
 import com.example.foodtracker.ui.components.atoms.softFill
-import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.theme.AppText
 
 /**
@@ -40,7 +39,6 @@ fun TimePickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (hour: Int, minute: Int) -> Unit,
 ) {
-    val haptics = rememberAppHaptics()
     val pickerState = rememberTimePickerState(
         initialHour = initialHour,
         initialMinute = initialMinute,
@@ -80,7 +78,6 @@ fun TimePickerDialog(
             AppButton(
                 text = "Set",
                 onClick = {
-                    haptics.confirm()
                     onConfirm(pickerState.hour, pickerState.minute)
                 },
             )

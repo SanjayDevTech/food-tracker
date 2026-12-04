@@ -38,7 +38,6 @@ import com.example.foodtracker.ui.components.atoms.AppTopBar
 import com.example.foodtracker.ui.components.atoms.Section
 import com.example.foodtracker.ui.components.atoms.countText
 import com.example.foodtracker.ui.components.atoms.grouped
-import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.theme.AppText
 import com.example.foodtracker.ui.theme.Sizes
 import com.example.foodtracker.ui.theme.Spacing
@@ -73,7 +72,6 @@ fun PlanTodayScreen(
 ) {
     val vm: PlanTodayViewModel = appViewModel { PlanTodayViewModel(it.repository) }
     val state by vm.state.collectAsStateWithLifecycle()
-    val haptics = rememberAppHaptics()
 
     var checking by remember { mutableStateOf<PlanItemWithFood?>(null) }
 
@@ -85,7 +83,7 @@ fun PlanTodayScreen(
                 title = "Plan",
                 subtitle = "Tap a food to add it to today",
                 onBack = onBack,
-                actions = { AppTextButton(text = "Edit", onClick = { haptics.light(); onEditPlan() }) },
+                actions = { AppTextButton(text = "Edit", onClick = onEditPlan) },
             )
         },
     ) { padding ->
@@ -110,7 +108,7 @@ fun PlanTodayScreen(
                             if (index > 0) AppDivider()
                             PlannedLine(
                                 row = row,
-                                onClick = { haptics.light(); checking = row.planned },
+                                onClick = { checking = row.planned },
                             )
                         }
                     }

@@ -362,12 +362,11 @@ fun LogFoodScreen(
                         FoodCard(
                             food = food,
                             onClick = {
-                                haptics.light()
                                 if (isHiddenView) pendingHidden = food else vm.select(food)
                             },
                             onLongClick = food.takeIf { it.isCustom && !isHiddenView }?.let {
                                 {
-                                    haptics.confirm()
+                                    haptics.light()
                                     pendingDelete = it
                                 }
                             },
@@ -453,7 +452,6 @@ fun LogFoodScreen(
                         FoodCard(
                             food = result.food,
                             onClick = {
-                                haptics.light()
                                 vm.pickOnline(result)
                             },
                             badge = { CardBadge(result.source.display) },
@@ -490,7 +488,7 @@ fun LogFoodScreen(
             onConfirm = {
                 // Logging into a past day changes its record: ask first.
                 guard.run(day) {
-                    haptics.confirm()
+                    haptics.toggle()
                     vm.confirmLog(onDone = onBack)
                 }
             },

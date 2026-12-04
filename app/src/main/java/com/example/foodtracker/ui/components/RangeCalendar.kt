@@ -166,7 +166,6 @@ fun RangeCalendar(
                 Modifier
                     .clip(RoundedCornerShape(Radius.pill))
                     .clickable(onClickLabel = if (pickingYear) "Back to the month" else "Pick a year") {
-                        haptics.light()
                         pickingYear = !pickingYear
                     }
                     .padding(horizontal = Spacing.s, vertical = Spacing.xs),

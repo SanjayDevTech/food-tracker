@@ -115,7 +115,7 @@ fun RecipeScreen(
                 } else {
                     AppButton(
                         text = "Save recipe",
-                        onClick = { haptics.confirm(); vm.save() },
+                        onClick = { vm.save() },
                         enabled = state.canSave,
                         modifier = Modifier.fillMaxWidth().padding(Spacing.gutter),
                     )
@@ -185,7 +185,7 @@ fun RecipeScreen(
                         )
                     }
                     if (!state.locked) {
-                        AddIngredientRow(onClick = { haptics.light(); picking = true })
+                        AddIngredientRow(onClick = { picking = true })
                     }
                 }
             }
@@ -289,7 +289,7 @@ fun RecipeScreen(
             food = food,
             existing = index?.let { state.lines.getOrNull(it) },
             onConfirm = { line ->
-                haptics.confirm()
+                haptics.toggle()
                 vm.putLine(line, index)
                 amountFor = null
             },
