@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -105,6 +106,10 @@ class ProfileStore(
     private val onProfileChanged: suspend () -> Unit = {},
 ) {
 
+    // Every flow below ends in distinctUntilChanged(). DataStore re-emits the
+    // whole Preferences object on any write, so without it a change to one key
+    // -- the backup cadence, say -- wakes every collector of every other key,
+    // and each combine() downstream re-runs on values that did not move.
     val profile: Flow<UserProfile> = context.dataStore.data.map { p ->
         UserProfile(
             name = p[Keys.NAME] ?: "",
@@ -131,19 +136,19 @@ class ProfileStore(
             goalWeightKg = p[Keys.GOAL_WEIGHT],
             trainingMix = p[Keys.TRAINING_MIX],
         )
-    }
+    }.distinctUntilChanged()
 
-    val isOnboarded: Flow<Boolean> = context.dataStore.data.map { it[Keys.ONBOARDED] == true }
+    val isOnboarded: Flow<Boolean> = context.dataStore.data.map { it[Keys.ONBOARDED] == true }.distinctUntilChanged()
 
     /** Default true — opt-out, not opt-in, since haptics enhance the core taps. */
-    val hapticsEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.HAPTICS_ENABLED] ?: true }
+    val hapticsEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.HAPTICS_ENABLED] ?: true }.distinctUntilChanged()
 
     /**
      * Light / Dark / Match system. A new key rather than the old THEME_MODE,
      * so a value left over from a much older build cannot override the
      * light default; the two dead keys are removed on the first write.
      */
-    val themeMode: Flow<ThemeMode> = context.dataStore.data.map { ThemeMode.fromName(it[Keys.APPEARANCE]) }
+    val themeMode: Flow<ThemeMode> = context.dataStore.data.map { ThemeMode.fromName(it[Keys.APPEARANCE]) }.distinctUntilChanged()
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { p ->
@@ -154,26 +159,26 @@ class ProfileStore(
     }
 
     /** Persisted SAF tree URI for backups, or null when no custom folder is set. */
-    val backupFolderUri: Flow<String?> = context.dataStore.data.map { it[Keys.BACKUP_FOLDER_URI] }
+    val backupFolderUri: Flow<String?> = context.dataStore.data.map { it[Keys.BACKUP_FOLDER_URI] }.distinctUntilChanged()
 
     /** Recurring backup cadence in hours. 0 = off. */
-    val backupIntervalHours: Flow<Int> = context.dataStore.data.map { it[Keys.BACKUP_INTERVAL_HOURS] ?: 0 }
+    val backupIntervalHours: Flow<Int> = context.dataStore.data.map { it[Keys.BACKUP_INTERVAL_HOURS] ?: 0 }.distinctUntilChanged()
 
     /** AI nutrition autofill. Default false — privacy-first, opt-in only. */
-    val aiEnabled: Flow<Boolean> = context.aiDataStore.data.map { it[Keys.AI_ENABLED] ?: false }
+    val aiEnabled: Flow<Boolean> = context.aiDataStore.data.map { it[Keys.AI_ENABLED] ?: false }.distinctUntilChanged()
 
     val aiProvider: Flow<AiProvider> =
-        context.aiDataStore.data.map { AiProvider.fromName(it[Keys.AI_PROVIDER]) }
+        context.aiDataStore.data.map { AiProvider.fromName(it[Keys.AI_PROVIDER]) }.distinctUntilChanged()
 
     /** User's own API key for the selected provider, or null when unset. */
-    val aiApiKey: Flow<String?> = context.aiDataStore.data.map { it[Keys.AI_API_KEY] }
+    val aiApiKey: Flow<String?> = context.aiDataStore.data.map { it[Keys.AI_API_KEY] }.distinctUntilChanged()
 
     /**
      * Stored model id. Resolved against the current provider's list at read time
      * (see [AiProvider.modelFromId]), so switching providers falls back to that
      * provider's cheapest default automatically.
      */
-    val aiModelId: Flow<String?> = context.aiDataStore.data.map { it[Keys.AI_MODEL] }
+    val aiModelId: Flow<String?> = context.aiDataStore.data.map { it[Keys.AI_MODEL] }.distinctUntilChanged()
 
     suspend fun setBackupFolderUri(uri: String?) {
         context.dataStore.edit { p ->

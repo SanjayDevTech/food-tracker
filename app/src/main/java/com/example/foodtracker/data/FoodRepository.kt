@@ -325,6 +325,9 @@ class FoodRepository(
         return updated
     }
 
+    /** True when the foods table has no rows at all -- a fresh install. */
+    suspend fun isEmpty(): Boolean = foodDao.count() == 0
+
     /** Returns true if the seed was just inserted (i.e. table was empty). */
     /** [seed] is [IndianFoodSeed.ALL] plus the [FoodCatalogue] foods. */
     suspend fun seedIfEmpty(seed: List<FoodEntity>): Boolean {

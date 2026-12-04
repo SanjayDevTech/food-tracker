@@ -187,8 +187,7 @@ private fun MacroLegendItem(
             Box(
                 Modifier
                     .size(6.dp)
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(color),
+                    .background(color, RoundedCornerShape(1.dp)),
             )
             Spacer(Modifier.width(Spacing.s))
             Text(

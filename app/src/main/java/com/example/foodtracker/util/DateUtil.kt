@@ -2,7 +2,6 @@ package com.example.foodtracker.util
 
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 object DateUtil {
@@ -15,15 +14,15 @@ object DateUtil {
             today -> "Today"
             today - 1 -> "Yesterday"
             today + 1 -> "Tomorrow"
-            else -> date.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()))
+            else -> date.format(DateFormats.of("EEE, d MMM"))
         }
     }
     fun shortDay(epochDay: Long): String =
-        epochDayToDate(epochDay).format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault()))
+        epochDayToDate(epochDay).format(DateFormats.of("EEE"))
 
     /** Compact calendar label like "5 Aug" — used for multi-week chart axes. */
     fun shortDate(epochDay: Long): String =
-        epochDayToDate(epochDay).format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
+        epochDayToDate(epochDay).format(DateFormats.of("d MMM"))
 
     fun zoneId(): ZoneId = ZoneId.systemDefault()
 }

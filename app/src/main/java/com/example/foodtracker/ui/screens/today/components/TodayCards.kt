@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import com.composables.icons.lucide.Undo2
 import androidx.compose.runtime.collectAsState
+import com.example.foodtracker.util.DateFormats
 import com.example.foodtracker.util.DayClock
 import com.example.foodtracker.ui.theme.Rich
 import com.composables.icons.lucide.Heart
@@ -82,7 +83,6 @@ import com.example.foodtracker.ui.theme.Radius
 import com.example.foodtracker.ui.theme.Spacing
 import com.example.foodtracker.util.DateUtil
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -155,7 +155,7 @@ fun TodayHeader(
         }
         PeriodPill(
             label = DateUtil.epochDayToDate(epochDay)
-                .format(DateTimeFormatter.ofPattern("d MMM", deviceLocale())),
+                .format(DateFormats.of("d MMM", deviceLocale())),
             onPrevious = { onSelectDay(epochDay - 1) },
             onNext = { onSelectDay(epochDay + 1) },
             canGoPrevious = true,

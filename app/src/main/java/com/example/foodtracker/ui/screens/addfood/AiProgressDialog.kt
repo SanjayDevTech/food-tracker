@@ -217,8 +217,7 @@ private fun ProgressRule(fraction: Float) {
                     Modifier
                         .fillMaxWidth()
                         .height(2.dp)
-                        .clip(RoundedCornerShape(Radius.sm))
-                        .background(MaterialTheme.colorScheme.primary),
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(Radius.sm)),
                 )
             },
         ) { measurables, constraints ->

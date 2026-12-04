@@ -5,6 +5,8 @@ import com.example.foodtracker.data.db.FoodEntity
 import com.example.foodtracker.data.db.IndianFoodSeed
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
@@ -142,8 +144,19 @@ object FoodCatalogue {
         loaded ?: parse(context).also { loaded = it }
     }
 
-    /** One line on how the dish is made, when the catalogue has one. */
+    /** One line on how the dish is made, when the catalogue is already parsed. */
     fun madeOf(name: String): String? = loaded?.made?.get(key(name))
+
+    /**
+     * The same line, parsing the asset first if nothing has yet.
+     *
+     * Startup no longer parses the catalogue unless it is actually seeding, so
+     * the first caller to want a "how it's made" line is usually the one that
+     * pays for it -- off the main thread, after its sheet is already on screen.
+     * Later callers hit the parsed copy and return at once.
+     */
+    suspend fun madeOfLoading(context: Context, name: String): String? =
+        withContext(Dispatchers.IO) { load(context).made[key(name)] }
 
     private fun key(name: String) = name.lowercase(Locale.ROOT)
 

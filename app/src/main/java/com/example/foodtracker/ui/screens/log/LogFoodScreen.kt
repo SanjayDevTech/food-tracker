@@ -347,9 +347,18 @@ fun LogFoodScreen(
                 // deep, somewhere in the B’s. Emitting one set or the other
                 // keeps item 0 the first food.
                 if (!showingCards) {
-                    items(PLACEHOLDER_CARDS, key = { "placeholder-$it" }) { FoodCardPlaceholder() }
+                    items(
+                        PLACEHOLDER_CARDS,
+                        key = { "placeholder-$it" },
+                        // Typed apart from the real cards: the two sets swap
+                        // wholesale, and without this a card is composed into
+                        // the slot a placeholder just vacated -- a different
+                        // layout in a reused slot, which is the one case slot
+                        // reuse makes slower rather than faster.
+                        contentType = { "placeholder" },
+                    ) { FoodCardPlaceholder() }
                 } else {
-                    items(listForTab, key = { it.id }) { food ->
+                    items(listForTab, key = { it.id }, contentType = { "food" }) { food ->
                         FoodCard(
                             food = food,
                             onClick = {
@@ -440,7 +449,7 @@ fun LogFoodScreen(
                     // No key: online hits are transient, not yet in the
                     // database, and two sources returning the same product
                     // name would make a stable key a duplicate-key crash.
-                    items(state.onlineResults) { result ->
+                    items(state.onlineResults, contentType = { "food" }) { result ->
                         FoodCard(
                             food = result.food,
                             onClick = {

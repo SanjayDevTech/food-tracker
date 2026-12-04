@@ -16,9 +16,9 @@ import com.example.foodtracker.data.db.FoodLogEntity
 import com.example.foodtracker.data.db.FoodLogWithFood
 import com.example.foodtracker.ui.components.serving.ServingSheet
 import com.example.foodtracker.ui.components.serving.isCustomGrams
+import com.example.foodtracker.util.DateFormats
 import com.example.foodtracker.util.DateUtil
 import java.time.Instant
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -89,7 +89,7 @@ fun EntryEditSheet(
         Instant.ofEpochMilli(log.loggedAtMillis)
             .atZone(DateUtil.zoneId())
             .toLocalTime()
-            .format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
+            .format(DateFormats.of("h:mm a"))
     }
 
     ServingSheet(

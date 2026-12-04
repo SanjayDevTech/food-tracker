@@ -107,14 +107,26 @@ class FoodTrackerApp : Application() {
     fun initializeForUi() {
         if (!uiInitStarted.compareAndSet(false, true)) return
         appScope.launch {
-            // The hand-tuned seed plus the extended catalogue in assets; also
-            // primes the catalogue's in-memory ranks and "how it's made" lines.
-            val seed = IndianFoodSeed.ALL + com.example.foodtracker.data.FoodCatalogue.load(this@FoodTrackerApp).foods
-            val freshInstall = repository.seedIfEmpty(seed)
+            // The seed is the hand-tuned list plus the extended catalogue in
+            // assets -- and that catalogue is a 250 KB JSON parse. It is only
+            // needed on a fresh install or the first launch after a
+            // SEED_VERSION bump, so ask the two cheap questions first and
+            // build the list only if one of them says yes. Every other launch,
+            // which is almost all of them, now skips the parse entirely; the
+            // serving sheet parses on demand when it wants a "how it's made"
+            // line (see FoodCatalogue.madeOfLoading).
+            val empty = repository.isEmpty()
             val storedSeedVersion = profileStore.getSeedVersion()
-            val refreshed = if (!freshInstall) repository.refreshSeedIfStale(storedSeedVersion, seed) else false
-            if (freshInstall || refreshed) {
-                profileStore.setSeedVersion(IndianFoodSeed.SEED_VERSION)
+            val stale = storedSeedVersion < IndianFoodSeed.SEED_VERSION
+            if (empty || stale) {
+                val seed = IndianFoodSeed.ALL +
+                    com.example.foodtracker.data.FoodCatalogue.load(this@FoodTrackerApp).foods
+                val freshInstall = repository.seedIfEmpty(seed)
+                val refreshed =
+                    if (!freshInstall) repository.refreshSeedIfStale(storedSeedVersion, seed) else false
+                if (freshInstall || refreshed) {
+                    profileStore.setSeedVersion(IndianFoodSeed.SEED_VERSION)
+                }
             }
             // Re-arm any persisted reminders on cold start so they survive reboots
             // (paired with BOOT_COMPLETED receiver in the manifest).

@@ -67,11 +67,11 @@ import com.example.foodtracker.ui.theme.Spacing
 import com.example.foodtracker.ui.theme.StatusOver
 import com.example.foodtracker.ui.theme.dotTexture
 import com.example.foodtracker.ui.theme.meshGradient
+import com.example.foodtracker.util.DateFormats
 import com.example.foodtracker.util.DateUtil
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
 import com.example.foodtracker.ui.components.atoms.deviceLocale
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -129,7 +129,7 @@ fun AllNutrientsScreen(
             AppTopBar(
                 title = "All nutrients",
                 subtitle = DateUtil.epochDayToDate(state.epochDay)
-                    .format(DateTimeFormatter.ofPattern("EEE d MMM", deviceLocale())),
+                    .format(DateFormats.of("EEE d MMM", deviceLocale())),
                 onBack = onBack,
             )
         },
@@ -274,7 +274,7 @@ private fun ScoreCard(
 @Composable
 private fun CountChip(dot: Color, label: String, count: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+        Box(Modifier.size(8.dp).background(dot, CircleShape))
         Spacer(Modifier.width(Spacing.s))
         Text(label, style = AppText.bodyS, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Text("$count", style = AppText.label, color = MaterialTheme.colorScheme.onSurface)

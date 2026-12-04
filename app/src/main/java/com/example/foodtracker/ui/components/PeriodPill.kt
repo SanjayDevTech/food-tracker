@@ -39,8 +39,8 @@ import com.example.foodtracker.ui.components.atoms.pressable
 import com.example.foodtracker.ui.rememberAppHaptics
 import com.example.foodtracker.ui.theme.AppText
 import com.example.foodtracker.ui.theme.Radius
+import com.example.foodtracker.util.DateFormats
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -141,7 +141,7 @@ private const val MONTH_ONLY = "MMM"
 private const val MONTH_SHORT_YEAR = "MMM ''yy"
 
 private fun LocalDate.fmt(pattern: String, locale: Locale): String =
-    format(DateTimeFormatter.ofPattern(pattern, locale))
+    format(DateFormats.of(pattern, locale))
 
 /**
  * The window a [PeriodPill] names: `24 – 30 Nov`, `27 Oct – 30 Nov`,

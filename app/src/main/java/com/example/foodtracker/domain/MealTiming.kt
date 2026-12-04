@@ -3,10 +3,9 @@ package com.example.foodtracker.domain
 import com.example.foodtracker.data.MealType
 import java.time.Instant
 import java.time.LocalDate
+import com.example.foodtracker.util.DateFormats
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * When food was eaten. Stored in the entry's existing `logged_at_millis`, which
@@ -48,7 +47,7 @@ object MealTiming {
 
     fun timeOf(millis: Long, zone: ZoneId): LocalTime = Instant.ofEpochMilli(millis).atZone(zone).toLocalTime()
 
-    fun label(t: LocalTime): String = t.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
+    fun label(t: LocalTime): String = t.format(DateFormats.of("h:mm a"))
 
     /** "9:12 PM" for an eating-day minute, wrapping past midnight. */
     fun label(eatingMinute: Int): String = label(LocalTime.of((eatingMinute / 60) % 24, eatingMinute % 60))

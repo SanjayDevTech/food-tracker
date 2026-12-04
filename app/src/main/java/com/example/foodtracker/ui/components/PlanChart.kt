@@ -159,7 +159,7 @@ fun PlanChart(
         }
         Spacer(Modifier.height(Spacing.s))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+            Box(Modifier.size(8.dp).background(color, CircleShape))
             Spacer(Modifier.width(Spacing.xs + 2.dp))
             Text("You", style = AppText.bodyS, color = marker)
             Spacer(Modifier.width(Spacing.l))

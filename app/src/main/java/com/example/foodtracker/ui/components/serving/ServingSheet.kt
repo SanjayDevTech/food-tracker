@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.example.foodtracker.data.CookingOil
 import com.example.foodtracker.data.MealType
@@ -222,7 +223,14 @@ fun ServingSheet(
     val effectiveOilAmount = oilAmount ?: food.preselectedOilAmount()
     val nutrients =
         food.nutrientsPer100g(effectiveOil, effectiveStyle, effectiveOilAmount) * (grams / 100.0)
-    val made = remember(food.name) { FoodCatalogue.madeOf(food.name)?.takeIf { it.isNotBlank() } }
+    // Parsed already on a seeding launch, parsed here otherwise. Either way the
+    // sheet opens first and the line arrives when it arrives, rather than the
+    // sheet waiting on a 250 KB read.
+    var made by remember(food.name) { mutableStateOf(FoodCatalogue.madeOf(food.name)?.takeIf { it.isNotBlank() }) }
+    val appContext = LocalContext.current.applicationContext
+    LaunchedEffect(food.name) {
+        if (made == null) made = FoodCatalogue.madeOfLoading(appContext, food.name)?.takeIf { it.isNotBlank() }
+    }
     // Today's targets, so the hero and tiles can say how much of the day this is.
     val profileStore = LocalAppContainer.current.profileStore
     val goals by remember(profileStore) { profileStore.profile.map(GoalCalculator::goalsFor) }

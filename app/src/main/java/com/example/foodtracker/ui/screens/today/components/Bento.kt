@@ -169,7 +169,7 @@ private fun TileMeter(fraction: Float, modifier: Modifier = Modifier) {
     Box(
         modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(Radius.pill)).background(tileInk().copy(alpha = 0.15f))
     ) {
-        Box(Modifier.fillMaxWidth(v).height(6.dp).clip(RoundedCornerShape(Radius.pill)).background(tileInk()))
+        Box(Modifier.fillMaxWidth(v).height(6.dp).background(tileInk(), RoundedCornerShape(Radius.pill)))
     }
 }
 

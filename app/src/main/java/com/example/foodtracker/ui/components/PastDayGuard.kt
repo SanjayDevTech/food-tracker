@@ -7,9 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.example.foodtracker.ui.components.atoms.ConfirmDialog
+import com.example.foodtracker.util.DateFormats
 import com.example.foodtracker.util.DateUtil
 import com.example.foodtracker.util.DayClock
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -65,7 +65,7 @@ fun rememberPastDayGuard(): PastDayGuard {
 /** "Yesterday" or "Thu, 28 Nov", for the dialog's first words. */
 internal fun pastDayLabel(day: Long): String =
     if (day == DayClock.today.value - 1) "Yesterday"
-    else DateUtil.epochDayToDate(day).format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()))
+    else DateUtil.epochDayToDate(day).format(DateFormats.of("EEE, d MMM"))
 
 /**
  * When an entry for [day] was made, for a write on that day: the day itself
